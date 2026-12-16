@@ -1,0 +1,60 @@
+name: Build JARVIS Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Download Persian speech model
+        shell: pwsh
+        run: |
+          $modelZip = Join-Path $env:RUNNER_TEMP 'vosk-fa.zip'
+          Invoke-WebRequest -Uri 'https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip' -OutFile $modelZip
+          New-Item -ItemType Directory -Force -Path 'models' | Out-Null
+          Expand-Archive -Path $modelZip -DestinationPath 'models' -Force
+          if (!(Test-Path 'models/vosk-model-small-fa-0.42/am/final.mdl')) { throw 'Persian Vosk model did not extract as expected.' }
+
+      - name: Build desktop application
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --windowed --onedir --name JARVIS --collect-all vosk --collect-all sounddevice --collect-all PySide6 --hidden-import pyttsx3.drivers.sapi5 --add-data "models/vosk-model-small-fa-0.42;models/vosk-model-small-fa-0.42" app/main.py
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Create installer
+        shell: pwsh
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler not found.' }
+          & $iscc 'installer.iss'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-AI-Windows-Installer
+          path: installer-output/JARVIS_AI_Setup_v0.3.0.exe
+          if-no-files-found: error
