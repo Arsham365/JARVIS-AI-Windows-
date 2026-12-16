@@ -1,0 +1,2 @@
+The Vosk small Persian model used by the Windows build is distributed under Apache License 2.0 as indicated by the official Vosk models page: https://alphacephei.com/vosk/models
+The model is downloaded during the Windows build and is not included in this source archive.
