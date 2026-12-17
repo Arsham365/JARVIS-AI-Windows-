@@ -49,3 +49,14 @@ Fixes the startup ImportError by restoring the `AIWorker` class and adds a CI im
 - Smaller reactor core with technical rings, orbit ticks, and animated audio spectrum.
 - Live clock, microphone and AI connection indicators, and a new-conversation action.
 - Preserves the existing AI chat, local voice input/output, and controlled file manager.
+
+
+## Version 0.7.0 — UI and speech recognition upgrade
+- New command-center layout, status cards, redesigned conversation panel, and compact animated core.
+- Local Vosk recognition remains available as a private offline mode.
+- Optional cloud transcription uses the current `gpt-transcribe` model for completed recordings.
+- Cloud mode records up to 45 seconds and uploads only after the user presses Stop & Transcribe.
+- Audio is not saved to disk; a temporary WAV payload is built in memory.
+- Cloud transcription is off by default and requires explicit opt-in in Settings.
+- API transcription billing is separate from ChatGPT subscriptions and should be managed by a parent/guardian.
+- Recognition still depends on microphone quality, distance, noise, and accent; review the transcript before relying on important commands.

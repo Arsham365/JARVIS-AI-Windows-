@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QSettings, Qt, QThread, Signal
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QComboBox,
+    QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QComboBox, QCheckBox,
     QMessageBox, QPushButton, QVBoxLayout, QHBoxLayout
 )
 
@@ -24,6 +24,11 @@ def load_model() -> str:
     settings = QSettings("JARVIS-AI", "JARVIS")
     model = settings.value("openai_model", DEFAULT_MODEL, type=str)
     return (model or DEFAULT_MODEL).strip()
+
+
+def load_cloud_transcription_enabled() -> bool:
+    settings = QSettings("JARVIS-AI", "JARVIS")
+    return settings.value("cloud_transcription_enabled", False, type=bool)
 
 
 class APIConnectionTestWorker(QThread):
@@ -92,9 +97,31 @@ class AISettingsDialog(QDialog):
         self.voice_combo.addItem("انتخاب خودکار (اولویت با صدای فارسی)", "")
         self._populate_voice_options()
         form.addRow("کلید API:", self.key_input)
-        form.addRow("مدل:", self.model_input)
-        form.addRow("صدای خروجی:", self.voice_combo)
+        form.addRow("مدل گفت‌وگو:", self.model_input)
+        form.addRow("صدای پاسخ:", self.voice_combo)
         layout.addLayout(form)
+
+        self.cloud_transcription_checkbox = QCheckBox(
+            "تشخیص دقیق‌تر فارسی با ارسال صدای ضبط‌شده به OpenAI"
+        )
+        settings = QSettings("JARVIS-AI", "JARVIS")
+        self.cloud_transcription_checkbox.setChecked(
+            settings.value("cloud_transcription_enabled", False, type=bool)
+        )
+        self.cloud_transcription_checkbox.setStyleSheet(
+            "QCheckBox { color:#bfeaf4; spacing:8px; padding:6px 0; }"
+            "QCheckBox::indicator { width:17px; height:17px; }"
+        )
+        layout.addWidget(self.cloud_transcription_checkbox)
+
+        transcription_note = QLabel(
+            "در حالت ابری، میکروفون فقط هنگام فشردن شروع فعال است؛ پس از زدن توقف، حداکثر ۴۵ ثانیه صدای ضبط‌شده برای تبدیل به OpenAI فرستاده می‌شود. "
+            "صدا در این برنامه روی دیسک ذخیره نمی‌شود. هزینه API جداگانه است؛ فعال‌سازی و پرداخت باید با والد یا سرپرست باشد. "
+            "برای حفظ حریم خصوصی، این گزینه به‌طور پیش‌فرض خاموش است."
+        )
+        transcription_note.setWordWrap(True)
+        transcription_note.setStyleSheet("color:#91acbf;font-size:11px;")
+        layout.addWidget(transcription_note)
 
         note = QLabel(
             "کلید با Windows Credential Manager ذخیره می‌شود. حساب API و هرگونه هزینه آن "
@@ -187,8 +214,18 @@ class AISettingsDialog(QDialog):
                 )
                 return
         settings = QSettings("JARVIS-AI", "JARVIS")
+        cloud_enabled = self.cloud_transcription_checkbox.isChecked()
+        if cloud_enabled and not (key or load_api_key()):
+            QMessageBox.warning(
+                self,
+                "کلید API لازم است",
+                "برای تشخیص ابری باید کلید API در همین برنامه ذخیره شده باشد. این کار را با سرپرست انجام بده."
+            )
+            return
+
         settings.setValue("openai_model", model)
         settings.setValue("speech_voice_id", self.voice_combo.currentData() or "")
+        settings.setValue("cloud_transcription_enabled", cloud_enabled)
         self.accept()
 
     def clear_saved_key(self) -> None:
