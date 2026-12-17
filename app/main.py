@@ -282,8 +282,8 @@ class JARVISWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("JARVIS AI 0.6.0 | Desktop Assistant")
-        self.setMinimumSize(900, 650)
-        self.resize(1120, 760)
+        self.setMinimumSize(1120, 700)
+        self.resize(1360, 820)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.speech_worker: SpeechWorker | None = None
         self.ai_worker: AIWorker | None = None
