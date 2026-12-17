@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QVBoxLayout, QWidget, QScrollArea, QSizePolicy
 )
 
-APP_NAME = "JARVIS AI 0.4.0"
+APP_NAME = "JARVIS AI 0.4.1"
 SAMPLE_RATE = 16000
 
 
@@ -215,7 +215,7 @@ class OrbWidget(QWidget):
 class JARVISWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("JARVIS AI 0.4.0 | Desktop Assistant")
+        self.setWindowTitle("JARVIS AI 0.4.1 | Desktop Assistant")
         self.setMinimumSize(900, 650)
         self.resize(1120, 760)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
@@ -279,7 +279,7 @@ class JARVISWindow(QMainWindow):
         side.addWidget(self._side_label("◉   دستیار صوتی"))
         side.addWidget(self._side_label("⌁   فرمان‌های سریع"))
         side.addStretch(1)
-        side.addWidget(QLabel("نسخه 0.4.0 • آزمایشی"))
+        side.addWidget(QLabel("نسخه 0.4.1 • آزمایشی"))
         privacy = QLabel("تشخیص صدا روی دستگاه\nمتن گفت‌وگوی AI به سرویس ارسال می‌شود")
         privacy.setObjectName("muted")
         side.addWidget(privacy)

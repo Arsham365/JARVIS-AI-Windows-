@@ -178,3 +178,57 @@ class AISettingsDialog(QDialog):
             self.test_status.setText("کلید ذخیره‌شده حذف شد.")
         except Exception:
             self.test_status.setText("حذف کلید از Windows Credential Manager انجام نشد.")
+
+
+
+class AIWorker(QThread):
+    """Sends a short conversation to the OpenAI Responses API off the UI thread."""
+    completed = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, api_key: str, model: str, conversation: list[dict[str, str]]) -> None:
+        super().__init__()
+        self.api_key = api_key
+        self.model = model
+        self.conversation = conversation
+
+    def run(self) -> None:
+        try:
+            from openai import (
+                OpenAI,
+                APIConnectionError,
+                APIStatusError,
+                AuthenticationError,
+                RateLimitError,
+            )
+
+            client = OpenAI(api_key=self.api_key, timeout=35.0, max_retries=1)
+            response = client.responses.create(
+                model=self.model,
+                instructions=(
+                    "You are JARVIS, a helpful Persian-speaking desktop assistant. "
+                    "Reply naturally in Persian unless the user writes in another language. "
+                    "Be clear, concise, friendly, and honest. "
+                    "You cannot control the computer, place calls, access files, or perform actions. "
+                    "Never claim an action was completed unless the application explicitly reports it. "
+                    "Do not ask the user to reveal API keys, passwords, or private credentials."
+                ),
+                input=self.conversation,
+                max_output_tokens=500,
+                store=False,
+            )
+            answer = (response.output_text or "").strip()
+            if not answer:
+                self.failed.emit("پاسخی از سرویس دریافت نشد. دوباره امتحان کن.")
+                return
+            self.completed.emit(answer)
+        except AuthenticationError:
+            self.failed.emit("کلید API معتبر نیست یا دسترسی آن فعال نیست. تنظیمات را بررسی کن.")
+        except RateLimitError:
+            self.failed.emit("محدودیت درخواست یا اعتبار API رسیده است. وضعیت مصرف و صورتحساب را با سرپرست بررسی کن.")
+        except APIConnectionError:
+            self.failed.emit("اتصال به سرویس هوش مصنوعی برقرار نشد. اینترنت و دسترسی شبکه را بررسی کن.")
+        except APIStatusError as exc:
+            self.failed.emit(f"سرویس هوش مصنوعی درخواست را نپذیرفت (کد {exc.status_code}). مدل و دسترسی حساب را بررسی کن.")
+        except Exception as exc:
+            self.failed.emit(f"درخواست هوش مصنوعی ناموفق بود ({type(exc).__name__}). تنظیمات مدل و اتصال را بررسی کن.")

@@ -23,3 +23,7 @@ Unknown local commands are routed to the OpenAI Responses API. The API key is st
 - User text for AI responses is sent to OpenAI; raw microphone audio is processed locally for speech recognition.
 - The installer does not try to close running apps automatically. Close JARVIS before upgrading.
 - API access and billing should be managed by a parent/guardian. ChatGPT subscription and API billing are separate.
+
+
+## Hotfix 0.4.1
+Fixes the startup ImportError by restoring the `AIWorker` class and adds a CI import smoke test for required AI classes before packaging.
