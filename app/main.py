@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -14,14 +15,15 @@ import sounddevice as sd
 import pyttsx3
 from vosk import KaldiRecognizer, Model
 from ai_brain import AIWorker, AISettingsDialog, load_api_key, load_model
-from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot
+from safe_tools import FileAccessDialog
+from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot, QSettings
 from PySide6.QtGui import QColor, QFont, QPainter, QRadialGradient, QPen, QBrush
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QMessageBox, QPushButton, QVBoxLayout, QWidget, QScrollArea, QSizePolicy
 )
 
-APP_NAME = "JARVIS AI 0.4.1"
+APP_NAME = "JARVIS AI 0.5.0"
 SAMPLE_RATE = 16000
 
 
@@ -36,6 +38,17 @@ def normalize_text(text: str) -> str:
     return " ".join(text.translate(replacements).strip().lower().split())
 
 
+def prepare_speech_text(text: str) -> str:
+    """Remove markup and links so the installed Windows voice reads cleaner prose."""
+    text = re.sub(r"```.*?```", "متن کد در پنجره نمایش داده شده است.", text, flags=re.DOTALL)
+    text = re.sub(r"https?://\S+", "لینک", text)
+    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"(^|\s)[#>*_~]+", r"\1", text)
+    text = re.sub(r"\s+", " ", text)
+    return text.strip()[:1400]
+
+
 class VoiceWorker(QThread):
     """Text-to-speech runs away from the GUI thread."""
     spoken = Signal(str)
@@ -46,7 +59,9 @@ class VoiceWorker(QThread):
         self._messages: queue.Queue[str | None] = queue.Queue()
 
     def say(self, text: str) -> None:
-        self._messages.put(text)
+        cleaned = prepare_speech_text(text)
+        if cleaned:
+            self._messages.put(cleaned)
 
     def stop(self) -> None:
         self._messages.put(None)
@@ -55,8 +70,24 @@ class VoiceWorker(QThread):
     def run(self) -> None:
         try:
             engine = pyttsx3.init()
-            engine.setProperty("rate", 165)
+            engine.setProperty("rate", 158)
             engine.setProperty("volume", 0.92)
+            settings = QSettings("JARVIS-AI", "JARVIS")
+            preferred_id = settings.value("speech_voice_id", "", type=str)
+            voices = engine.getProperty("voices") or []
+            selected_voice = next((v for v in voices if getattr(v, "id", "") == preferred_id), None)
+            if selected_voice is None:
+                for voice in voices:
+                    metadata = " ".join([
+                        str(getattr(voice, "name", "")),
+                        str(getattr(voice, "id", "")),
+                        " ".join(str(x) for x in getattr(voice, "languages", []) or []),
+                    ]).casefold()
+                    if any(tag in metadata for tag in ("persian", "farsi", "fa-ir", "fa_ir", "iranian")):
+                        selected_voice = voice
+                        break
+            if selected_voice is not None:
+                engine.setProperty("voice", selected_voice.id)
         except Exception as exc:
             self.warning.emit(f"موتور صدا در دسترس نیست: {exc}")
             return
@@ -209,13 +240,29 @@ class OrbWidget(QWidget):
             x1, y1 = cx + math.cos(angle) * inner, cy + math.sin(angle) * inner
             x2, y2 = cx + math.cos(angle) * outer, cy + math.sin(angle) * outer
             painter.drawLine(int(x1), int(y1), int(x2), int(y2))
+
+        # Reactive-style waveform. It animates while listening and settles when idle.
+        wave_y = min(h - 24, cy + radius * 2.0)
+        wave_width = min(w * 0.72, 300)
+        bars = 40
+        bar_gap = 3
+        bar_width = max(2, (wave_width - (bars - 1) * bar_gap) / bars)
+        start_x = cx - wave_width / 2
+        for index in range(bars):
+            envelope = 0.22 + 0.78 * (1 - abs((index - (bars - 1) / 2) / ((bars - 1) / 2)))
+            oscillation = abs(math.sin(self.phase * (1.8 if self.active else 0.45) + index * 0.47))
+            amplitude = (8 + 30 * oscillation) * envelope if self.active else (3 + 4 * oscillation) * envelope
+            x = start_x + index * (bar_width + bar_gap)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(50, 210, 240, 190 if self.active else 85))
+            painter.drawRoundedRect(int(x), int(wave_y - amplitude / 2), int(bar_width), int(amplitude), 2, 2)
         painter.end()
 
 
 class JARVISWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("JARVIS AI 0.4.1 | Desktop Assistant")
+        self.setWindowTitle("JARVIS AI 0.5.0 | Desktop Assistant")
         self.setMinimumSize(900, 650)
         self.resize(1120, 760)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
@@ -279,7 +326,7 @@ class JARVISWindow(QMainWindow):
         side.addWidget(self._side_label("◉   دستیار صوتی"))
         side.addWidget(self._side_label("⌁   فرمان‌های سریع"))
         side.addStretch(1)
-        side.addWidget(QLabel("نسخه 0.4.1 • آزمایشی"))
+        side.addWidget(QLabel("نسخه 0.5.0 • آزمایشی"))
         privacy = QLabel("تشخیص صدا روی دستگاه\nمتن گفت‌وگوی AI به سرویس ارسال می‌شود")
         privacy.setObjectName("muted")
         side.addWidget(privacy)
@@ -302,6 +349,9 @@ class JARVISWindow(QMainWindow):
         self.status_label = QLabel("● آماده به کار")
         self.status_label.setObjectName("status")
         top.addWidget(self.status_label)
+        self.files_button = QPushButton("مدیریت فایل‌ها")
+        self.files_button.clicked.connect(self.open_file_manager)
+        top.addWidget(self.files_button)
         self.settings_button = QPushButton("تنظیمات هوش مصنوعی")
         self.settings_button.clicked.connect(self.open_ai_settings)
         top.addWidget(self.settings_button)
@@ -359,7 +409,7 @@ class JARVISWindow(QMainWindow):
         controls.addWidget(send_button)
         content.addLayout(controls)
 
-        footer = QLabel("حریم خصوصی: صدای میکروفون محلی پردازش می‌شود؛ متن پرسش‌های AI برای پاسخ‌گویی به OpenAI ارسال می‌شود.")
+        footer = QLabel("حریم خصوصی: صدا محلی تشخیص داده می‌شود؛ متن درخواست‌های AI به سرویس ارسال می‌شود. فایل‌ها بدون انتخاب تو ارسال نمی‌شوند.")
         footer.setObjectName("muted")
         footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
         content.addWidget(footer)
@@ -427,6 +477,10 @@ class JARVISWindow(QMainWindow):
     @Slot(str)
     def _show_partial(self, text: str) -> None:
         self.status_label.setText(f"● می‌شنوم: {text[:45]}")
+
+    def open_file_manager(self) -> None:
+        dialog = FileAccessDialog(self)
+        dialog.exec()
 
     def open_ai_settings(self) -> None:
         dialog = AISettingsDialog(self)
@@ -506,7 +560,16 @@ class JARVISWindow(QMainWindow):
         if "تاریخ" in text or "امروز چندمه" in text:
             return f"امروز {datetime.now().strftime('%Y/%m/%d')} است."
 
+        if any(term in text for term in ("مدیریت فایل", "فایل منیجر", "مدیریت پوشه", "فایل هام", "فایل‌ها")):
+            QTimer.singleShot(0, self.open_file_manager)
+            return "پنجره مدیریت فایل‌ها را باز می‌کنم. فقط پوشه‌ای که خودت انتخاب کنی بررسی می‌شود."
+
         app_map = {
+            "فایل اکسپلورر": ("explorer.exe", "File Explorer"),
+            "اکسپلورر": ("explorer.exe", "File Explorer"),
+            "مدیریت وظایف": ("taskmgr.exe", "Task Manager"),
+            "تسک منیجر": ("taskmgr.exe", "Task Manager"),
+            "کنترل پنل": ("control.exe", "Control Panel"),
             "نوت پد": ("notepad.exe", "نوت‌پد"),
             "notepad": ("notepad.exe", "نوت‌پد"),
             "ماشین حساب": ("calc.exe", "ماشین‌حساب"),

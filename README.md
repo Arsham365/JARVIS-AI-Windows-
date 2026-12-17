@@ -27,3 +27,16 @@ Unknown local commands are routed to the OpenAI Responses API. The API key is st
 
 ## Hotfix 0.4.1
 Fixes the startup ImportError by restoring the `AIWorker` class and adds a CI import smoke test for required AI classes before packaging.
+
+
+## Version 0.5.0 — Motion, speech, and controlled file access
+- Animated waveform and live visual indicators in the JARVIS interface.
+- Choose an installed Windows TTS voice, with automatic preference for voices tagged Persian/Farsi when detected.
+- Markdown and URL cleanup before local Windows TTS playback.
+- AI response instructions prefer natural, grammatically correct, concise Persian for speech.
+- File manager lists only a folder the user explicitly selects; it does not scan the whole drive or recurse into subfolders.
+- Local read-only preview is limited to TXT, MD, CSV, LOG, and INI files up to 400 KB.
+- New notes can be created only in Documents/JARVIS Workspace after confirmation. No file deletion or file execution is offered.
+- System app launching is allowlisted (Explorer, Task Manager, Control Panel, Notepad, Calculator, Paint); no arbitrary CMD or PowerShell execution.
+- File contents are never automatically sent to the AI service.
+- Installed Windows voices may not pronounce Persian perfectly; flawless pronunciation is not guaranteed.

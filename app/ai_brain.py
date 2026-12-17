@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QSettings, Qt, QThread, Signal
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit,
+    QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QComboBox,
     QMessageBox, QPushButton, QVBoxLayout, QHBoxLayout
 )
 
@@ -88,8 +88,12 @@ class AISettingsDialog(QDialog):
         self.key_input.setEchoMode(QLineEdit.EchoMode.Password)
         self.key_input.setPlaceholderText("کلید API را اینجا وارد کن")
         self.model_input = QLineEdit(load_model())
+        self.voice_combo = QComboBox()
+        self.voice_combo.addItem("انتخاب خودکار (اولویت با صدای فارسی)", "")
+        self._populate_voice_options()
         form.addRow("کلید API:", self.key_input)
         form.addRow("مدل:", self.model_input)
+        form.addRow("صدای خروجی:", self.voice_combo)
         layout.addLayout(form)
 
         note = QLabel(
@@ -120,6 +124,24 @@ class AISettingsDialog(QDialog):
         buttons.accepted.connect(self.save)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    def _populate_voice_options(self) -> None:
+        try:
+            import pyttsx3
+            engine = pyttsx3.init()
+            voices = engine.getProperty("voices") or []
+            engine.stop()
+            settings = QSettings("JARVIS-AI", "JARVIS")
+            selected_id = settings.value("speech_voice_id", "", type=str)
+            for voice in voices:
+                voice_id = getattr(voice, "id", "")
+                name = str(getattr(voice, "name", voice_id))
+                if voice_id:
+                    self.voice_combo.addItem(name, voice_id)
+            index = self.voice_combo.findData(selected_id)
+            self.voice_combo.setCurrentIndex(index if index >= 0 else 0)
+        except Exception:
+            self.voice_combo.setToolTip("فهرست صداهای ویندوز قابل خواندن نبود؛ انتخاب خودکار استفاده می‌شود.")
 
     def test_connection(self) -> None:
         key = self.key_input.text().strip() or load_api_key()
@@ -166,6 +188,7 @@ class AISettingsDialog(QDialog):
                 return
         settings = QSettings("JARVIS-AI", "JARVIS")
         settings.setValue("openai_model", model)
+        settings.setValue("speech_voice_id", self.voice_combo.currentData() or "")
         self.accept()
 
     def clear_saved_key(self) -> None:
@@ -208,6 +231,9 @@ class AIWorker(QThread):
                 instructions=(
                     "You are JARVIS, a helpful Persian-speaking desktop assistant. "
                     "Reply naturally in Persian unless the user writes in another language. "
+                    "Use accurate, natural, standard Persian with correct grammar and punctuation. "
+                    "Speak in short, easy-to-pronounce sentences. Avoid Markdown, tables, emojis, code blocks, "
+                    "unnecessary English, and unexplained abbreviations unless the user asks for them. "
                     "Be clear, concise, friendly, and honest. "
                     "You cannot control the computer, place calls, access files, or perform actions. "
                     "Never claim an action was completed unless the application explicitly reports it. "

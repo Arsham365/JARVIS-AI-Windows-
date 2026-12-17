@@ -31,7 +31,7 @@ jobs:
         shell: pwsh
         run: |
           python -m compileall -q app
-          python -c "import sys; sys.path.insert(0, 'app'); from ai_brain import AIWorker, AISettingsDialog, APIConnectionTestWorker; print('JARVIS AI imports OK')"
+          python -c "import sys; sys.path.insert(0, 'app'); from ai_brain import AIWorker, AISettingsDialog, APIConnectionTestWorker; from safe_tools import FileAccessDialog; import main; print('JARVIS AI imports OK')"
 
       - name: Download Persian speech model
         shell: pwsh
@@ -45,7 +45,7 @@ jobs:
       - name: Build desktop application
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --windowed --onedir --name JARVIS --collect-all vosk --collect-all sounddevice --collect-all PySide6 --collect-all keyring --collect-all openai --hidden-import win32ctypes.pywin32 --hidden-import pyttsx3.drivers.sapi5 --add-data "models/vosk-model-small-fa-0.42;models/vosk-model-small-fa-0.42" app/main.py
+          pyinstaller --noconfirm --clean --windowed --onedir --name JARVIS --collect-all vosk --collect-all sounddevice --collect-all PySide6 --collect-all keyring --collect-all openai --hidden-import win32ctypes.pywin32 --hidden-import pyttsx3.drivers.sapi5 --hidden-import safe_tools --hidden-import ai_brain --add-data "models/vosk-model-small-fa-0.42;models/vosk-model-small-fa-0.42" app/main.py
 
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
@@ -61,6 +61,6 @@ jobs:
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-AI-Windows-v0.4.1-Installer
-          path: installer-output/JARVIS_AI_Setup_v0.4.1.exe
+          name: JARVIS-AI-Windows-v0.5.0-Installer
+          path: installer-output/JARVIS_AI_Setup_v0.5.0.exe
           if-no-files-found: error
