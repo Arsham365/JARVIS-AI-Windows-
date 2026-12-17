@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QSettings, Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit,
-    QMessageBox, QPushButton, QVBoxLayout
+    QMessageBox, QPushButton, QVBoxLayout, QHBoxLayout
 )
-from PySide6.QtCore import QThread, Signal
 
 SERVICE_NAME = "JARVIS AI"
 CREDENTIAL_USER = "openai_api_key"
@@ -15,7 +14,8 @@ DEFAULT_MODEL = "gpt-6-luna"
 def load_api_key() -> str | None:
     try:
         import keyring
-        return keyring.get_password(SERVICE_NAME, CREDENTIAL_USER)
+        value = keyring.get_password(SERVICE_NAME, CREDENTIAL_USER)
+        return value.strip() if value else None
     except Exception:
         return None
 
@@ -26,18 +26,54 @@ def load_model() -> str:
     return (model or DEFAULT_MODEL).strip()
 
 
+class APIConnectionTestWorker(QThread):
+    succeeded = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, api_key: str, model: str) -> None:
+        super().__init__()
+        self.api_key = api_key
+        self.model = model
+
+    def run(self) -> None:
+        try:
+            from openai import OpenAI, APIConnectionError, AuthenticationError, RateLimitError
+
+            client = OpenAI(api_key=self.api_key, timeout=25.0, max_retries=0)
+            response = client.responses.create(
+                model=self.model,
+                input="Reply with exactly one word: OK",
+                max_output_tokens=16,
+                store=False,
+            )
+            if response.output_text and response.output_text.strip():
+                self.succeeded.emit("اتصال موفق است. مغز هوش مصنوعی آماده استفاده است.")
+            else:
+                self.failed.emit("به سرویس وصل شدیم، اما پاسخی دریافت نشد.")
+        except AuthenticationError:
+            self.failed.emit("کلید API معتبر نیست یا دسترسی آن فعال نیست.")
+        except RateLimitError:
+            self.failed.emit("محدودیت درخواست یا اعتبار API مانع تست شد. وضعیت حساب را با سرپرست بررسی کن.")
+        except APIConnectionError:
+            self.failed.emit("اتصال به سرویس برقرار نشد. اینترنت یا دسترسی شبکه را بررسی کن.")
+        except Exception as exc:
+            self.failed.emit(f"تست اتصال ناموفق بود ({type(exc).__name__}). مدل و تنظیمات را بررسی کن.")
+
+
 class AISettingsDialog(QDialog):
     """Stores the API key in the Windows credential store, never in app files."""
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("تنظیمات هوش مصنوعی JARVIS")
-        self.setMinimumWidth(440)
+        self.setMinimumWidth(460)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self._test_worker: APIConnectionTestWorker | None = None
         self.setStyleSheet("""
             QDialog { background: #0a1928; color: #e7f7ff; }
             QLabel { color: #d7eff8; }
             QLineEdit { background: #0c2031; border: 1px solid #24516b; border-radius: 8px; padding: 9px; color: #effcff; }
             QPushButton { background: #123b52; color: #e8fbff; border: 1px solid #28617a; border-radius: 8px; padding: 9px 14px; }
+            QPushButton:disabled { color: #7993a3; }
         """)
         layout = QVBoxLayout(self)
         intro = QLabel(
@@ -58,11 +94,21 @@ class AISettingsDialog(QDialog):
 
         note = QLabel(
             "کلید با Windows Credential Manager ذخیره می‌شود. حساب API و هرگونه هزینه آن "
-            "باید توسط والد یا سرپرست مدیریت شود. مدل پیش‌فرض سبک‌تر انتخاب شده است."
+            "باید توسط والد یا سرپرست مدیریت شود. تست اتصال یک درخواست کوتاه می‌فرستد و ممکن است هزینه کمی داشته باشد."
         )
         note.setWordWrap(True)
         note.setStyleSheet("color:#8eafc2;font-size:11px;")
         layout.addWidget(note)
+
+        test_row = QHBoxLayout()
+        self.test_button = QPushButton("تست اتصال")
+        self.test_button.clicked.connect(self.test_connection)
+        self.test_status = QLabel("هنوز تست نشده")
+        self.test_status.setWordWrap(True)
+        self.test_status.setStyleSheet("color:#8eafc2;font-size:11px;")
+        test_row.addWidget(self.test_button)
+        test_row.addWidget(self.test_status, 1)
+        layout.addLayout(test_row)
 
         clear_button = QPushButton("حذف کلید ذخیره‌شده")
         clear_button.clicked.connect(self.clear_saved_key)
@@ -74,6 +120,35 @@ class AISettingsDialog(QDialog):
         buttons.accepted.connect(self.save)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    def test_connection(self) -> None:
+        key = self.key_input.text().strip() or load_api_key()
+        model = self.model_input.text().strip() or DEFAULT_MODEL
+        if not key:
+            self.test_status.setText("ابتدا باید کلید API را وارد کنی.")
+            return
+        if self._test_worker and self._test_worker.isRunning():
+            return
+
+        self.test_button.setEnabled(False)
+        self.test_status.setText("در حال بررسی اتصال…")
+        self._test_worker = APIConnectionTestWorker(key, model)
+        self._test_worker.succeeded.connect(self._test_succeeded)
+        self._test_worker.failed.connect(self._test_failed)
+        self._test_worker.finished.connect(self._test_finished)
+        self._test_worker.start()
+
+    def _test_succeeded(self, message: str) -> None:
+        self.test_status.setText(message)
+        self.test_status.setStyleSheet("color:#70e1ac;font-size:11px;")
+
+    def _test_failed(self, message: str) -> None:
+        self.test_status.setText(message)
+        self.test_status.setStyleSheet("color:#ffb58f;font-size:11px;")
+
+    def _test_finished(self) -> None:
+        self.test_button.setEnabled(True)
+        self._test_worker = None
 
     def save(self) -> None:
         key = self.key_input.text().strip()
@@ -99,53 +174,7 @@ class AISettingsDialog(QDialog):
             existing = keyring.get_password(SERVICE_NAME, CREDENTIAL_USER)
             if existing:
                 keyring.delete_password(SERVICE_NAME, CREDENTIAL_USER)
+            self.key_input.clear()
+            self.test_status.setText("کلید ذخیره‌شده حذف شد.")
         except Exception:
-            pass
-        self.key_input.clear()
-        QMessageBox.information(self, "کلید حذف شد", "کلید ذخیره‌شده حذف شد.")
-
-
-class AIWorker(QThread):
-    completed = Signal(str)
-    failed = Signal(str)
-
-    def __init__(self, api_key: str, model: str, conversation: list[dict[str, str]]) -> None:
-        super().__init__()
-        self.api_key = api_key
-        self.model = model
-        self.conversation = conversation
-
-    def run(self) -> None:
-        try:
-            from openai import OpenAI, APIConnectionError, AuthenticationError, RateLimitError
-
-            client = OpenAI(api_key=self.api_key, timeout=35.0, max_retries=1)
-            response = client.responses.create(
-                model=self.model,
-                instructions=(
-                    "You are JARVIS, a helpful Persian-speaking desktop assistant. "
-                    "Reply naturally in Persian unless the user writes in another language. "
-                    "Be clear, concise, friendly, and honest. "
-                    "You cannot control the computer, place calls, access files, or perform actions. "
-                    "Never claim an action was completed unless the application explicitly reports it. "
-                    "Do not ask the user to reveal API keys, passwords, or private credentials."
-                ),
-                input=self.conversation,
-                max_output_tokens=500,
-                store=False,
-            )
-            answer = (response.output_text or "").strip()
-            if not answer:
-                self.failed.emit("پاسخی از سرویس دریافت نشد. دوباره امتحان کن.")
-                return
-            self.completed.emit(answer)
-        except AuthenticationError:
-            self.failed.emit("کلید API معتبر نیست یا دسترسی آن فعال نیست. تنظیمات را بررسی کن.")
-        except RateLimitError:
-            self.failed.emit("سهمیه یا محدودیت درخواست API رسیده است. وضعیت مصرف و صورتحساب را بررسی کن.")
-        except APIConnectionError:
-            self.failed.emit("اتصال به سرویس هوش مصنوعی برقرار نشد. اینترنت و دسترسی شبکه را بررسی کن.")
-        except Exception as exc:
-            self.failed.emit(f"درخواست هوش مصنوعی ناموفق بود ({type(exc).__name__}). تنظیمات مدل و اتصال را بررسی کن.")
-
-
+            self.test_status.setText("حذف کلید از Windows Credential Manager انجام نشد.")

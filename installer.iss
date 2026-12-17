@@ -1,5 +1,5 @@
 #define MyAppName "JARVIS AI"
-#define MyAppVersion "0.3.0"
+#define MyAppVersion "0.4.0"
 #define MyAppPublisher "JARVIS AI Project"
 #define MyAppExeName "JARVIS.exe"
 
@@ -17,6 +17,8 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=lowest
+CloseApplications=no
+RestartApplications=no
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
 [Languages]

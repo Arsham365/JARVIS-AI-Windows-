@@ -12,3 +12,14 @@ There is no arbitrary CMD or PowerShell execution. Only predefined, limited comm
 
 ## AI chat (new development)
 Unknown local commands are routed to the OpenAI Responses API. The API key is stored using the Windows credential store via the `keyring` package; it is never written to the repository or plain-text settings. The default model is `gpt-6-luna`. Local allowlisted commands still work without an API key. The model cannot execute local system commands in this release. API access and any billing must be managed by a parent/guardian; ChatGPT subscriptions and API billing are separate.
+
+
+## Version 0.4.0
+- Adds free-form AI chat using the OpenAI Responses API.
+- API keys are stored in Windows Credential Manager, not in source files or the repository.
+- Adds a connection-test button in settings. The test makes one short API request and may incur a small usage charge.
+- Default model: `gpt-6-luna`.
+- Existing allowlisted local commands still work without an API key. The model cannot execute local system commands.
+- User text for AI responses is sent to OpenAI; raw microphone audio is processed locally for speech recognition.
+- The installer does not try to close running apps automatically. Close JARVIS before upgrading.
+- API access and billing should be managed by a parent/guardian. ChatGPT subscription and API billing are separate.

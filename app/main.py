@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QVBoxLayout, QWidget, QScrollArea, QSizePolicy
 )
 
-APP_NAME = "JARVIS AI"
+APP_NAME = "JARVIS AI 0.4.0"
 SAMPLE_RATE = 16000
 
 
@@ -215,7 +215,7 @@ class OrbWidget(QWidget):
 class JARVISWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("JARVIS AI | Desktop Assistant")
+        self.setWindowTitle("JARVIS AI 0.4.0 | Desktop Assistant")
         self.setMinimumSize(900, 650)
         self.resize(1120, 760)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
@@ -279,8 +279,8 @@ class JARVISWindow(QMainWindow):
         side.addWidget(self._side_label("◉   دستیار صوتی"))
         side.addWidget(self._side_label("⌁   فرمان‌های سریع"))
         side.addStretch(1)
-        side.addWidget(QLabel("نسخه 0.3.0 • آزمایشی"))
-        privacy = QLabel("پردازش گفتار روی دستگاه\nبدون ضبط یا ارسال صدا")
+        side.addWidget(QLabel("نسخه 0.4.0 • آزمایشی"))
+        privacy = QLabel("تشخیص صدا روی دستگاه\nمتن گفت‌وگوی AI به سرویس ارسال می‌شود")
         privacy.setObjectName("muted")
         side.addWidget(privacy)
 
@@ -359,7 +359,7 @@ class JARVISWindow(QMainWindow):
         controls.addWidget(send_button)
         content.addLayout(controls)
 
-        footer = QLabel("حریم خصوصی: صدای میکروفون فقط برای تشخیص فرمان روی همین دستگاه پردازش می‌شود.")
+        footer = QLabel("حریم خصوصی: صدای میکروفون محلی پردازش می‌شود؛ متن پرسش‌های AI برای پاسخ‌گویی به OpenAI ارسال می‌شود.")
         footer.setObjectName("muted")
         footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
         content.addWidget(footer)
@@ -538,6 +538,9 @@ class JARVISWindow(QMainWindow):
         return None
 
     def closeEvent(self, event) -> None:
+        if self.ai_worker and self.ai_worker.isRunning():
+            self.status_label.setText("● در حال پایان دادن به درخواست…")
+            self.ai_worker.wait(40000)
         if self.speech_worker and self.speech_worker.isRunning():
             self.speech_worker.stop()
         if self.voice_worker.isRunning():
