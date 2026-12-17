@@ -13,6 +13,7 @@ from pathlib import Path
 import sounddevice as sd
 import pyttsx3
 from vosk import KaldiRecognizer, Model
+from ai_brain import AIWorker, AISettingsDialog, load_api_key, load_model
 from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QFont, QPainter, QRadialGradient, QPen, QBrush
 from PySide6.QtWidgets import (
@@ -219,6 +220,8 @@ class JARVISWindow(QMainWindow):
         self.resize(1120, 760)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.speech_worker: SpeechWorker | None = None
+        self.ai_worker: AIWorker | None = None
+        self.chat_history: list[dict[str, str]] = []
         self.voice_worker = VoiceWorker()
         self.voice_worker.warning.connect(self._show_warning)
         self.voice_worker.start()
@@ -299,6 +302,9 @@ class JARVISWindow(QMainWindow):
         self.status_label = QLabel("● آماده به کار")
         self.status_label.setObjectName("status")
         top.addWidget(self.status_label)
+        self.settings_button = QPushButton("تنظیمات هوش مصنوعی")
+        self.settings_button.clicked.connect(self.open_ai_settings)
+        top.addWidget(self.settings_button)
         content.addWidget(topbar)
 
         center = QHBoxLayout()
@@ -422,26 +428,75 @@ class JARVISWindow(QMainWindow):
     def _show_partial(self, text: str) -> None:
         self.status_label.setText(f"● می‌شنوم: {text[:45]}")
 
+    def open_ai_settings(self) -> None:
+        dialog = AISettingsDialog(self)
+        if dialog.exec():
+            if load_api_key():
+                self.status_label.setText("● کلید هوش مصنوعی ذخیره شد")
+                self._append_message("سیستم", "تنظیمات هوش مصنوعی ذخیره شد. حالا می‌توانی سؤال آزاد بپرسی.")
+            else:
+                self.status_label.setText("● حالت فرمان‌های محلی")
+
+    def _process_user_text(self, text: str) -> None:
+        text = text.strip()
+        if not text:
+            return
+        if self.ai_worker and self.ai_worker.isRunning():
+            self._append_message("JARVIS", "یک درخواست دیگر هنوز در حال پردازش است؛ کمی صبر کن.")
+            return
+
+        self._append_message("تو", text)
+        local_response = self.handle_command(text)
+        if local_response is not None:
+            self._append_message("JARVIS", local_response)
+            self.voice_worker.say(local_response)
+            return
+
+        api_key = load_api_key()
+        if not api_key:
+            message = "این سؤال نیاز به مغز هوش مصنوعی دارد. ابتدا تنظیمات هوش مصنوعی را باز کن و کلید API تأییدشده را وارد کن."
+            self._append_message("JARVIS", message)
+            self.voice_worker.say(message)
+            return
+
+        self.chat_history.append({"role": "user", "content": text})
+        self.chat_history = self.chat_history[-12:]
+        self.status_label.setText("● در حال فکر کردن…")
+        self.ai_worker = AIWorker(api_key, load_model(), list(self.chat_history))
+        self.ai_worker.completed.connect(self._on_ai_completed)
+        self.ai_worker.failed.connect(self._on_ai_failed)
+        self.ai_worker.finished.connect(self._on_ai_finished)
+        self.ai_worker.start()
+
     @Slot(str)
     def _handle_recognized(self, text: str) -> None:
-        self.status_label.setText("● فرمان دریافت شد")
-        self._append_message("تو", text)
-        response = self.handle_command(text)
-        self._append_message("JARVIS", response)
-        self.voice_worker.say(response)
+        self._process_user_text(text)
 
     @Slot()
     def send_typed_command(self) -> None:
         text = self.input.text().strip()
-        if not text:
-            return
         self.input.clear()
-        self._append_message("تو", text)
-        response = self.handle_command(text)
-        self._append_message("JARVIS", response)
-        self.voice_worker.say(response)
+        self._process_user_text(text)
 
-    def handle_command(self, raw_text: str) -> str:
+    @Slot(str)
+    def _on_ai_completed(self, answer: str) -> None:
+        self.chat_history.append({"role": "assistant", "content": answer})
+        self.chat_history = self.chat_history[-12:]
+        self._append_message("JARVIS", answer)
+        self.voice_worker.say(answer)
+        self.status_label.setText("● آماده به کار")
+
+    @Slot(str)
+    def _on_ai_failed(self, error: str) -> None:
+        self._append_message("JARVIS", error)
+        self.voice_worker.say(error)
+        self.status_label.setText("● خطای اتصال هوش مصنوعی")
+
+    @Slot()
+    def _on_ai_finished(self) -> None:
+        self.ai_worker = None
+
+    def handle_command(self, raw_text: str) -> str | None:
         text = normalize_text(raw_text)
         if any(k in text for k in ("خروج", "پایان برنامه", "بستن جارویس")):
             QTimer.singleShot(900, self.close)
@@ -480,7 +535,7 @@ class JARVISWindow(QMainWindow):
                 webbrowser.open("https://www.google.com/search?q=" + urllib.parse.quote(query))
                 return f"نتایج جست‌وجوی {query} را باز کردم."
 
-        return "این فرمان هنوز در نسخه فعلی فعال نیست. می‌توانی ساعت، تاریخ، باز کردن نوت‌پد، ماشین‌حساب، نقاشی، گوگل یا یوتیوب را امتحان کنی."
+        return None
 
     def closeEvent(self, event) -> None:
         if self.speech_worker and self.speech_worker.isRunning():
