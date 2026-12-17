@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QVBoxLayout, QWidget, QScrollArea, QSizePolicy
 )
 
-APP_NAME = "JARVIS AI 0.7.0"
+APP_NAME = "JARVIS AI 0.7.1"
 SAMPLE_RATE = 16000
 
 
@@ -282,7 +282,7 @@ class OrbWidget(QWidget):
 class JARVISWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("JARVIS AI 0.7.0 | Desktop Assistant")
+        self.setWindowTitle("JARVIS AI 0.7.1 | Desktop Assistant")
         self.setMinimumSize(1180, 760)
         self.resize(1460, 900)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
@@ -691,7 +691,7 @@ class JARVISWindow(QMainWindow):
         content.addWidget(composer)
 
         footer = QLabel(
-            "JARVIS 0.7.0  •  در حالت ابری، صدای ضبط‌شده پس از توقف برای تبدیل گفتار ارسال می‌شود  •  فایل‌ها فقط با انتخاب تو خوانده می‌شوند"
+            "JARVIS 0.7.1  •  در حالت ابری، صدای ضبط‌شده پس از توقف برای تبدیل گفتار ارسال می‌شود  •  فایل‌ها فقط با انتخاب تو خوانده می‌شوند"
         )
         footer.setObjectName("muted")
         footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -827,6 +827,18 @@ class JARVISWindow(QMainWindow):
         self.core_caption.setText(message)
 
     @Slot()
+    def _on_cloud_worker_finished(self) -> None:
+        self.cloud_processing = False
+        self.cloud_speech_worker = None
+        self.mic_button.setEnabled(True)
+        self.stop_button.setEnabled(False)
+        self.status_label.setText("●  آماده به کار")
+        self.sidebar_status.setText("●  آماده به کار")
+        self.mic_status_label.setText("ابری" if load_cloud_transcription_enabled() else "محلی")
+        self.core_caption.setText("آماده دریافت فرمان")
+        self.mic_button.setText("🎙  شروع شنیدن")
+
+    @Slot()
     def toggle_listening(self) -> None:
         if self.cloud_speech_worker and self.cloud_speech_worker.isRunning():
             return
@@ -849,6 +861,7 @@ class JARVISWindow(QMainWindow):
             self.cloud_speech_worker.recognized.connect(self._handle_recognized)
             self.cloud_speech_worker.failed.connect(self._show_warning)
             self.cloud_speech_worker.status.connect(self._set_voice_status)
+            self.cloud_speech_worker.finished.connect(self._on_cloud_worker_finished)
             self.cloud_speech_worker.start()
             return
 

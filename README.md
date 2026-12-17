@@ -60,3 +60,7 @@ Fixes the startup ImportError by restoring the `AIWorker` class and adds a CI im
 - Cloud transcription is off by default and requires explicit opt-in in Settings.
 - API transcription billing is separate from ChatGPT subscriptions and should be managed by a parent/guardian.
 - Recognition still depends on microphone quality, distance, noise, and accent; review the transcript before relying on important commands.
+
+
+## Hotfix 0.7.1
+Restores the microphone button and idle UI state after cloud transcription finishes, including success and error paths.
