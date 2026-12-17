@@ -39,7 +39,7 @@ jobs:
       - name: Build desktop application
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --windowed --onedir --name JARVIS --collect-all vosk --collect-all sounddevice --collect-all PySide6 --hidden-import pyttsx3.drivers.sapi5 --add-data "models/vosk-model-small-fa-0.42;models/vosk-model-small-fa-0.42" app/main.py
+          pyinstaller --noconfirm --clean --windowed --onedir --name JARVIS --collect-all vosk --collect-all sounddevice --collect-all PySide6 --collect-all keyring --collect-all openai --hidden-import pyttsx3.drivers.sapi5 --add-data "models/vosk-model-small-fa-0.42;models/vosk-model-small-fa-0.42" app/main.py
 
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
