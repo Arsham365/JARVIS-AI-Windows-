@@ -1,5 +1,5 @@
 #define MyAppName "JARVIS AI"
-#define MyAppVersion "0.5.0"
+#define MyAppVersion "0.6.0"
 #define MyAppPublisher "JARVIS AI Project"
 #define MyAppExeName "JARVIS.exe"
 

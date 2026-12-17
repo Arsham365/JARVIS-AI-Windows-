@@ -40,3 +40,12 @@ Fixes the startup ImportError by restoring the `AIWorker` class and adds a CI im
 - System app launching is allowlisted (Explorer, Task Manager, Control Panel, Notepad, Calculator, Paint); no arbitrary CMD or PowerShell execution.
 - File contents are never automatically sent to the AI service.
 - Installed Windows voices may not pronounce Persian perfectly; flawless pronunciation is not guaranteed.
+
+
+## Version 0.6.0 — Full desktop UI redesign
+- New command-center layout with a dedicated right navigation rail, information header, compact reactor panel, and conversation workspace.
+- Replaces the previous oversized blue orb and white chat area with a consistent dark visual system.
+- Separate message bubbles for user, assistant, and system messages.
+- Smaller reactor core with technical rings, orbit ticks, and animated audio spectrum.
+- Live clock, microphone and AI connection indicators, and a new-conversation action.
+- Preserves the existing AI chat, local voice input/output, and controlled file manager.
