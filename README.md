@@ -64,3 +64,13 @@ Fixes the startup ImportError by restoring the `AIWorker` class and adds a CI im
 
 ## Hotfix 0.7.1
 Restores the microphone button and idle UI state after cloud transcription finishes, including success and error paths.
+
+
+## Version 0.8.0 — full visual redesign
+- Removes the oversized orb and full-height side rail; replaces them with a horizontal command bar and a conversation-first workspace.
+- New graphite, warm-gold, and muted-violet palette; retires the previous neon-blue look.
+- A horizontal animated audio spectrum replaces the central orb.
+- The Qt chat area and its viewport now have an explicit dark background to prevent white rendering.
+- Separate high-contrast message bubbles for user, JARVIS, and system messages.
+- Status indicators clearly distinguish local Vosk, API-key availability, and cloud gpt-transcribe mode.
+- Preserves speech, chat, file manager, and allowlisted local commands.

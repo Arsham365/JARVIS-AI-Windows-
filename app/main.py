@@ -18,13 +18,13 @@ from ai_brain import AIWorker, AISettingsDialog, load_api_key, load_model, load_
 from voice_recognition import CloudTranscriptionWorker
 from safe_tools import FileAccessDialog
 from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot, QSettings
-from PySide6.QtGui import QColor, QFont, QPainter, QRadialGradient, QPen, QBrush
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QBrush
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QMessageBox, QPushButton, QVBoxLayout, QWidget, QScrollArea, QSizePolicy
 )
 
-APP_NAME = "JARVIS AI 0.7.1"
+APP_NAME = "JARVIS AI 0.8.0"
 SAMPLE_RATE = 16000
 
 
@@ -175,116 +175,78 @@ class SpeechWorker(QThread):
             self.listening_changed.emit(False)
 
 
-class OrbWidget(QWidget):
-    """Compact animated JARVIS reactor with rings, orbit particles and voice bars."""
+class VoiceSpectrumWidget(QWidget):
+    """Minimal audio spectrum; a deliberate replacement for the oversized glowing orb."""
     def __init__(self) -> None:
         super().__init__()
-        self.setMinimumSize(190, 220)
-        self.setMaximumSize(280, 300)
+        self.setMinimumSize(250, 116)
+        self.setMaximumHeight(150)
         self.phase = 0.0
         self.active = False
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
-        self.timer.start(32)
+        self.timer.start(38)
 
     def set_active(self, active: bool) -> None:
         self.active = active
         self.update()
 
     def _tick(self) -> None:
-        self.phase += 0.065 if self.active else 0.022
+        self.phase += 0.18 if self.active else 0.045
         self.update()
 
     def paintEvent(self, event) -> None:
         import math
         from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QLinearGradient
 
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w, h = self.width(), self.height()
-        cx, cy = w / 2, h * 0.43
-        radius = min(w * 0.28, h * 0.24)
+        width = self.width()
+        height = self.height()
+        mid = height * 0.5
 
-        # Soft atmospheric glow.
-        glow = QRadialGradient(cx, cy, radius * 2.8)
-        glow.setColorAt(0.0, QColor(22, 185, 225, 58 if self.active else 28))
-        glow.setColorAt(0.55, QColor(11, 94, 146, 22))
-        glow.setColorAt(1.0, QColor(4, 12, 24, 0))
+        painter.setPen(QPen(QColor(76, 80, 92, 75), 1))
+        painter.drawLine(18, int(mid), width - 18, int(mid))
+        for x in range(22, width - 18, 30):
+            painter.drawLine(x, int(mid - 4), x, int(mid + 4))
+
+        gradient = QLinearGradient(0, 0, width, 0)
+        gradient.setColorAt(0.0, QColor(224, 172, 91))
+        gradient.setColorAt(0.48, QColor(174, 143, 226))
+        gradient.setColorAt(1.0, QColor(113, 197, 186))
+
+        bars = max(28, min(64, width // 7))
+        gap = 3.0
+        usable = width - 36
+        bar_width = max(2.0, (usable - (bars - 1) * gap) / bars)
+        start_x = 18.0
+        max_height = height * 0.72
+
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(glow))
-        painter.drawEllipse(QRectF(cx - radius * 2.8, cy - radius * 2.8, radius * 5.6, radius * 5.6))
-
-        # Thin technical rings.
-        for index, scale in enumerate((1.28, 1.62, 1.98)):
-            alpha = (130, 88, 52)[index] if self.active else (80, 52, 30)[index]
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor(48, 203, 234, alpha), 1.25 if index == 0 else 0.9))
-            painter.drawEllipse(QRectF(cx - radius * scale, cy - radius * scale,
-                                       radius * scale * 2, radius * scale * 2))
-
-        # Sweeping orbit arcs made of small luminous segments.
-        for index in range(52):
-            angle = (index / 52.0) * math.tau + self.phase * (0.55 if self.active else 0.18)
-            inner = radius * 1.79
-            outer = inner + (7 if index % 4 == 0 else 3)
-            x1 = cx + math.cos(angle) * inner
-            y1 = cy + math.sin(angle) * inner
-            x2 = cx + math.cos(angle) * outer
-            y2 = cy + math.sin(angle) * outer
-            alpha = 210 if index % 4 == 0 else (95 if self.active else 55)
-            painter.setPen(QPen(QColor(104, 232, 247, alpha), 1.15))
-            painter.drawLine(int(x1), int(y1), int(x2), int(y2))
-
-        # Main reactor: darker and more detailed, never a giant flat blue disc.
-        pulse = 1.0 + 0.025 * math.sin(self.phase * 1.6)
-        r = radius * pulse
-        core = QRadialGradient(cx - r * 0.26, cy - r * 0.32, r * 1.55)
-        core.setColorAt(0.0, QColor(135, 250, 255, 245))
-        core.setColorAt(0.16, QColor(42, 190, 220, 245))
-        core.setColorAt(0.52, QColor(9, 72, 110, 255))
-        core.setColorAt(1.0, QColor(3, 18, 38, 255))
-        painter.setPen(QPen(QColor(89, 226, 245, 220), 1.35))
-        painter.setBrush(QBrush(core))
-        painter.drawEllipse(QRectF(cx - r, cy - r, r * 2, r * 2))
-
-        # Inner rings and central J insignia.
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor(173, 246, 255, 100), 1))
-        painter.drawEllipse(QRectF(cx - r * 0.72, cy - r * 0.72, r * 1.44, r * 1.44))
-        painter.setPen(QPen(QColor(228, 253, 255, 245), 1))
-        font = painter.font()
-        font.setFamily("Segoe UI")
-        font.setPointSize(25)
-        font.setBold(True)
-        painter.setFont(font)
-        painter.drawText(QRectF(cx - r, cy - r, r * 2, r * 2), Qt.AlignmentFlag.AlignCenter, "J")
-
-        # Audio spectrum under the reactor.
-        base_y = min(h - 18, cy + radius * 2.22)
-        bars = 36
-        gap = 2.5
-        width = min(w * 0.78, 230)
-        bar_w = (width - (bars - 1) * gap) / bars
-        start = cx - width / 2
+        painter.setBrush(gradient)
         for index in range(bars):
-            envelope = 0.25 + 0.75 * (1 - abs((index - (bars - 1) / 2) / ((bars - 1) / 2)))
-            wave = abs(math.sin(self.phase * (2.1 if self.active else 0.52) + index * 0.43))
-            height = (5 + 22 * wave) * envelope if self.active else (2.5 + 4 * wave) * envelope
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(67, 220, 242, 205 if self.active else 92))
-            painter.drawRoundedRect(int(start + index * (bar_w + gap)),
-                                    int(base_y - height / 2), max(2, int(bar_w)),
-                                    max(2, int(height)), 2, 2)
-
+            position = index / max(1, bars - 1)
+            envelope = 0.20 + 0.80 * (math.sin(math.pi * position) ** 0.55)
+            slow = math.sin(self.phase + index * 0.54)
+            fast = math.sin(self.phase * 1.7 + index * 0.21)
+            if self.active:
+                amplitude = (0.18 + 0.60 * abs(slow) + 0.22 * abs(fast)) * envelope
+            else:
+                amplitude = (0.05 + 0.08 * abs(slow)) * envelope
+            bar_height = max(4.0, max_height * amplitude)
+            x = start_x + index * (bar_width + gap)
+            rect = QRectF(x, mid - bar_height / 2, bar_width, bar_height)
+            painter.drawRoundedRect(rect, bar_width / 2, bar_width / 2)
         painter.end()
 
 
 class JARVISWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("JARVIS AI 0.7.1 | Desktop Assistant")
-        self.setMinimumSize(1180, 760)
-        self.resize(1460, 900)
+        self.setWindowTitle("JARVIS AI 0.8.0 | Desktop Assistant")
+        self.setMinimumSize(1120, 720)
+        self.resize(1480, 900)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.speech_worker: SpeechWorker | None = None
         self.cloud_speech_worker: CloudTranscriptionWorker | None = None
@@ -307,367 +269,223 @@ class JARVISWindow(QMainWindow):
 
     def _build_ui(self) -> None:
         self.setStyleSheet("""
-            QMainWindow, QWidget#root {
-                background: #070b12; color: #e8f4fc;
-            }
-            QFrame#sidebar {
-                background: #0a121d; border: 1px solid #1b2a3a;
-                border-radius: 22px;
-            }
-            QFrame#topbar {
-                background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #111f2e, stop:1 #0b1725);
-                border: 1px solid #20384d; border-radius: 20px;
-            }
-            QFrame#panel {
-                background: #0b1420; border: 1px solid #1b3043;
-                border-radius: 20px;
-            }
-            QFrame#softCard {
-                background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #111f2c, stop:1 #0c1824);
-                border: 1px solid #21394c; border-radius: 15px;
-            }
-            QFrame#composer {
-                background: #0b1521; border: 1px solid #29465b;
-                border-radius: 18px;
-            }
-            QLabel#brand {
-                color: #e8fbff; font-size: 23px; font-weight: 900;
-                letter-spacing: 3px;
-            }
-            QLabel#eyebrow {
-                color: #57d8eb; font-size: 9px; font-weight: 800;
-                letter-spacing: 2px;
-            }
-            QLabel#heroTitle {
-                color: #f0f8ff; font-size: 25px; font-weight: 800;
-            }
-            QLabel#sectionTitle {
-                color: #e9f6fc; font-size: 16px; font-weight: 800;
-            }
-            QLabel#muted { color: #7e9aae; font-size: 11px; }
+            QMainWindow, QWidget#root { background:#0c0d11; color:#ece9e2; }
+            QFrame#header { background:#15161c; border:1px solid #2b2b34; border-radius:17px; }
+            QFrame#chatPanel { background:#15161d; border:1px solid #2a2a34; border-radius:18px; }
+            QFrame#voicePanel { background:#17171e; border:1px solid #302d38; border-radius:17px; }
+            QFrame#composer { background:#15161d; border:1px solid #34313a; border-radius:18px; }
+            QFrame#statCard { background:#1c1c24; border:1px solid #33313a; border-radius:12px; }
+            QLabel#brand { color:#f0ece4; font-size:23px; font-weight:900; letter-spacing:3px; }
+            QLabel#eyebrow { color:#d3a75d; font-size:9px; font-weight:900; letter-spacing:2px; }
+            QLabel#heroTitle { color:#f3efe8; font-size:22px; font-weight:800; }
+            QLabel#sectionTitle { color:#eee9e1; font-size:15px; font-weight:800; }
+            QLabel#muted { color:#89878f; font-size:11px; }
             QLabel#status {
-                color: #7de8ee; font-size: 11px; font-weight: 800;
-                padding: 7px 10px; background: #0c2933;
-                border: 1px solid #1b5564; border-radius: 10px;
+                color:#e5c27e; background:#282219; border:1px solid #59472c;
+                border-radius:10px; padding:7px 11px; font-size:10px; font-weight:800;
             }
-            QLabel#metricLabel {
-                color: #6f8da3; font-size: 8px; font-weight: 800;
-                letter-spacing: 1.5px;
-            }
-            QLabel#metricValue {
-                color: #e6f5fb; font-size: 14px; font-weight: 800;
-            }
-            QLabel#bubbleSender {
-                color: #6dd9ea; font-size: 9px; font-weight: 900;
-                letter-spacing: 1.4px;
-            }
-            QLabel#bubbleText {
-                color: #eaf3f8; font-size: 12px;
-            }
+            QLabel#metricLabel { color:#9c978f; font-size:8px; font-weight:900; letter-spacing:1.3px; }
+            QLabel#metricValue { color:#ede6da; font-size:13px; font-weight:800; }
+            QLabel#bubbleSender { color:#d6ad70; font-size:9px; font-weight:900; letter-spacing:1.3px; }
+            QLabel#bubbleText { color:#eeeae2; font-size:12px; }
             QFrame#assistantBubble {
-                background: #112234; border: 1px solid #294b63;
-                border-left: 3px solid #32b9d1; border-radius: 15px;
+                background:#202129; border:1px solid #373640;
+                border-left:3px solid #ad8ed1; border-radius:14px;
             }
             QFrame#userBubble {
-                background: #123849; border: 1px solid #24718a;
-                border-right: 3px solid #50d3e6; border-radius: 15px;
+                background:#29251f; border:1px solid #625037;
+                border-right:3px solid #d5aa64; border-radius:14px;
             }
             QFrame#systemBubble {
-                background: #141d29; border: 1px solid #314052;
-                border-radius: 12px;
+                background:#1b1b22; border:1px dashed #514a40; border-radius:12px;
             }
             QLineEdit#commandInput {
-                background: #091521; border: 1px solid #28485e;
-                border-radius: 13px; padding: 14px 16px;
-                color: #eefaff; font-size: 13px;
-                selection-background-color: #17637a;
+                background:#101117; border:1px solid #3b3942; border-radius:13px;
+                padding:14px 16px; color:#f4efe6; font-size:13px;
+                selection-background-color:#786143;
             }
-            QLineEdit#commandInput:focus { border: 1px solid #42c8de; }
+            QLineEdit#commandInput:focus { border:1px solid #d2a35c; }
             QPushButton {
-                background: #122638; color: #ddecf4; border: 1px solid #29485f;
-                border-radius: 12px; padding: 10px 13px;
-                font-size: 10px; font-weight: 800;
+                background:#22232b; color:#e8e2d9; border:1px solid #3c3a43;
+                border-radius:11px; padding:10px 14px; font-size:10px; font-weight:800;
             }
-            QPushButton:hover { background: #1a3b52; border-color: #43819b; }
+            QPushButton:hover { background:#302d35; border-color:#766047; }
             QPushButton#primary {
-                background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #0a8eaa, stop:1 #12647f);
-                border: 1px solid #37c6dc; color: #f5fdff;
-                padding: 12px 16px;
+                background:#b98542; color:#17120b; border:1px solid #e1ba7c; padding:12px 17px;
             }
-            QPushButton#primary:hover {
-                background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #10a5c1, stop:1 #167994);
-            }
-            QPushButton#stopButton {
-                background: #2b1c2a; border: 1px solid #81516a;
-                color: #ffd1de;
-            }
-            QPushButton#navButton {
-                background: transparent; border: 1px solid transparent;
-                color: #91aabb; text-align: right; padding: 12px 14px;
-            }
-            QPushButton#navButton:hover {
-                background: #112435; border: 1px solid #24445a; color: #ebfaff;
-            }
-            QPushButton#navActive {
-                background: #103449; border: 1px solid #24647b;
-                color: #79e7f2; text-align: right; padding: 12px 14px;
-            }
-            QScrollArea { background: transparent; border: none; }
-            QScrollBar:vertical { background: #09121c; width: 7px; margin: 4px; border-radius: 3px; }
-            QScrollBar::handle:vertical { background: #2b5b72; min-height: 28px; border-radius: 3px; }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+            QPushButton#primary:hover { background:#d29d58; }
+            QPushButton#stopButton { background:#30202a; color:#f0c1d0; border:1px solid #765264; }
+            QPushButton#quietButton { background:transparent; border:1px solid #35343b; color:#aaa4a0; }
+            QScrollArea { background:#15161d; border:none; }
+            QScrollArea QWidget#messagesSurface { background:#15161d; }
+            QScrollBar:vertical { background:#15161d; width:7px; margin:3px; border-radius:3px; }
+            QScrollBar::handle:vertical { background:#58505a; min-height:28px; border-radius:3px; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0px; }
         """)
 
         root = QWidget()
         root.setObjectName("root")
         root.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-        shell = QHBoxLayout(root)
-        shell.setContentsMargins(17, 17, 17, 17)
-        shell.setSpacing(15)
+        page = QVBoxLayout(root)
+        page.setContentsMargins(17, 15, 17, 15)
+        page.setSpacing(12)
 
-        # Right navigation rail.
-        sidebar = QFrame()
-        sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(218)
-        side = QVBoxLayout(sidebar)
-        side.setContentsMargins(16, 22, 16, 17)
-        side.setSpacing(8)
-
-        logo = QLabel("J  /  JARVIS")
-        logo.setObjectName("brand")
-        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        side.addWidget(logo)
-        tagline = QLabel("PERSONAL AI SYSTEM")
-        tagline.setObjectName("eyebrow")
-        tagline.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        side.addWidget(tagline)
-        side.addSpacing(28)
-
-        group = QLabel("محیط کاری")
-        group.setObjectName("metricLabel")
-        side.addWidget(group)
-
-        self.dashboard_button = QPushButton("◈    مرکز فرمان")
-        self.dashboard_button.setObjectName("navActive")
-        self.dashboard_button.setEnabled(False)
-        side.addWidget(self.dashboard_button)
-
-        self.files_button = QPushButton("▤    فایل‌ها و پوشه‌ها")
-        self.files_button.setObjectName("navButton")
-        self.files_button.clicked.connect(self.open_file_manager)
-        side.addWidget(self.files_button)
-
-        self.settings_button = QPushButton("⚙    تنظیمات هوش مصنوعی")
-        self.settings_button.setObjectName("navButton")
-        self.settings_button.clicked.connect(self.open_ai_settings)
-        side.addWidget(self.settings_button)
-
-        self.new_chat_button = QPushButton("＋    گفت‌وگوی تازه")
-        self.new_chat_button.setObjectName("navButton")
-        self.new_chat_button.clicked.connect(self.new_conversation)
-        side.addWidget(self.new_chat_button)
-
-        side.addSpacing(22)
-        quick = QLabel("اقدام سریع")
-        quick.setObjectName("metricLabel")
-        side.addWidget(quick)
-        for label, command in (
-            ("▣    باز کردن نوت‌پد", "نوت پد رو باز کن"),
-            ("▦    باز کردن ماشین‌حساب", "ماشین حساب رو باز کن"),
-            ("⌕    جست‌وجوی وب", "جستجو هوش مصنوعی چیست"),
-        ):
-            button = QPushButton(label)
-            button.setObjectName("navButton")
-            button.clicked.connect(lambda checked=False, cmd=command: self._process_user_text(cmd))
-            side.addWidget(button)
-
-        side.addStretch(1)
-
-        self.sidebar_status = QLabel("●  آماده به کار")
-        self.sidebar_status.setObjectName("status")
-        side.addWidget(self.sidebar_status)
-
-        privacy = QLabel(
-            "حالت محلی: صدا روی دستگاه پردازش می‌شود.\n"
-            "حالت ابری: صدا فقط پس از توقف برای تبدیل ارسال می‌شود."
-        )
-        privacy.setObjectName("muted")
-        privacy.setWordWrap(True)
-        side.addWidget(privacy)
-
-        # Main work area.
-        content = QVBoxLayout()
-        content.setSpacing(13)
-
+        # Horizontal command bar replaces the full-height navigation rail.
         header = QFrame()
-        header.setObjectName("topbar")
+        header.setObjectName("header")
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(20, 15, 20, 15)
+        header_layout.setContentsMargins(19, 13, 19, 13)
+        header_layout.setSpacing(10)
 
-        hero_box = QVBoxLayout()
-        hero_box.setSpacing(3)
-        eyebrow = QLabel("JARVIS DESKTOP  /  PERSONAL INTELLIGENCE")
-        eyebrow.setObjectName("eyebrow")
-        hero_box.addWidget(eyebrow)
-        hero_title = QLabel("مرکز فرمان")
-        hero_title.setObjectName("heroTitle")
-        hero_box.addWidget(hero_title)
-        hint = QLabel("با جارویس صحبت کن، سؤال بپرس یا برنامه‌های مجاز را اجرا کن.")
-        hint.setObjectName("muted")
-        hero_box.addWidget(hint)
-        header_layout.addLayout(hero_box, 1)
+        brand_box = QVBoxLayout()
+        brand_box.setSpacing(2)
+        brand = QLabel("JARVIS")
+        brand.setObjectName("brand")
+        brand_box.addWidget(brand)
+        brand_caption = QLabel("PERSONAL DESKTOP INTELLIGENCE")
+        brand_caption.setObjectName("eyebrow")
+        brand_box.addWidget(brand_caption)
+        header_layout.addLayout(brand_box)
+        header_layout.addStretch(1)
 
         self.clock_label = QLabel(datetime.now().strftime("%H:%M"))
-        self.clock_label.setStyleSheet("font-size:22px;font-weight:900;color:#e3f7ff;")
+        self.clock_label.setStyleSheet("color:#e4d7c3;font-size:19px;font-weight:900;padding:0 10px;")
         header_layout.addWidget(self.clock_label)
 
         self.status_label = QLabel("●  آماده به کار")
         self.status_label.setObjectName("status")
         header_layout.addWidget(self.status_label)
-        content.addWidget(header)
 
-        # Small overview cards.
-        overview = QHBoxLayout()
-        overview.setSpacing(10)
-        self.ai_status_label = QLabel("LOCAL MODE")
-        self.core_ai_label = QLabel("محلی")
-        self.mic_status_label = QLabel("خاموش")
-        for title, value_widget in (
-            ("اتصال هوش مصنوعی", self.core_ai_label),
-            ("حالت تشخیص گفتار", self.mic_status_label),
-        ):
+        self.new_chat_button = QPushButton("گفت‌وگوی تازه")
+        self.new_chat_button.setObjectName("quietButton")
+        self.new_chat_button.clicked.connect(self.new_conversation)
+        header_layout.addWidget(self.new_chat_button)
+
+        self.files_button = QPushButton("فایل‌ها")
+        self.files_button.setObjectName("quietButton")
+        self.files_button.clicked.connect(self.open_file_manager)
+        header_layout.addWidget(self.files_button)
+
+        self.settings_button = QPushButton("تنظیمات")
+        self.settings_button.setObjectName("quietButton")
+        self.settings_button.clicked.connect(self.open_ai_settings)
+        header_layout.addWidget(self.settings_button)
+        page.addWidget(header)
+
+        # Hero strip with a horizontal spectrum instead of a large glowing orb.
+        hero = QFrame()
+        hero.setObjectName("voicePanel")
+        hero_layout = QHBoxLayout(hero)
+        hero_layout.setContentsMargins(17, 10, 17, 10)
+        hero_layout.setSpacing(14)
+
+        self.waveform = VoiceSpectrumWidget()
+        self.waveform.setMinimumWidth(280)
+        hero_layout.addWidget(self.waveform, 2)
+
+        hero_text = QVBoxLayout()
+        hero_text.setSpacing(5)
+        hero_kicker = QLabel("VOICE INTERFACE / LIVE INPUT")
+        hero_kicker.setObjectName("eyebrow")
+        hero_text.addWidget(hero_kicker)
+
+        self.core_caption = QLabel("آماده دریافت فرمان")
+        self.core_caption.setObjectName("heroTitle")
+        hero_text.addWidget(self.core_caption)
+
+        hero_hint = QLabel("برای صحبت، ضبط را شروع کن؛ سپس «توقف و تبدیل» را بزن.")
+        hero_hint.setObjectName("muted")
+        hero_hint.setWordWrap(True)
+        hero_text.addWidget(hero_hint)
+        hero_layout.addLayout(hero_text, 3)
+        page.addWidget(hero)
+
+        # Compact engine status makes the active recognition mode explicit.
+        status_row = QHBoxLayout()
+        status_row.setSpacing(9)
+
+        def add_status_card(title: str, value_widget: QLabel) -> None:
             card = QFrame()
-            card.setObjectName("softCard")
+            card.setObjectName("statCard")
             card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(14, 10, 14, 10)
-            card_layout.setSpacing(5)
-            label = QLabel(title.upper())
+            card_layout.setContentsMargins(13, 8, 13, 8)
+            card_layout.setSpacing(3)
+            label = QLabel(title)
             label.setObjectName("metricLabel")
             card_layout.addWidget(label)
             value_widget.setObjectName("metricValue")
             card_layout.addWidget(value_widget)
-            overview.addWidget(card, 1)
+            status_row.addWidget(card, 1)
 
-        mode_card = QFrame()
-        mode_card.setObjectName("softCard")
-        mode_layout = QVBoxLayout(mode_card)
-        mode_layout.setContentsMargins(14, 10, 14, 10)
-        mode_layout.setSpacing(5)
-        mode_title = QLabel("حالت ورودی صوت")
-        mode_title.setObjectName("metricLabel")
-        mode_layout.addWidget(mode_title)
+        self.ai_status_label = QLabel("LOCAL / NO API KEY")
+        self.core_ai_label = QLabel("محلی")
+        add_status_card("AI CONNECTION", self.core_ai_label)
+
+        self.mic_status_label = QLabel("خاموش")
+        add_status_card("MICROPHONE", self.mic_status_label)
+
         self.voice_mode_label = QLabel("محلی / آفلاین")
-        self.voice_mode_label.setObjectName("metricValue")
-        mode_layout.addWidget(self.voice_mode_label)
-        overview.addWidget(mode_card, 1)
-        content.addLayout(overview)
+        add_status_card("SPEECH RECOGNITION", self.voice_mode_label)
+        page.addLayout(status_row)
 
-        # Chat dominates the main area; compact core and quick actions sit beside it.
-        deck = QHBoxLayout()
-        deck.setSpacing(13)
-
+        # The conversation is now the primary canvas; both its frame and viewport are dark.
         chat_panel = QFrame()
-        chat_panel.setObjectName("panel")
+        chat_panel.setObjectName("chatPanel")
         chat_layout = QVBoxLayout(chat_panel)
-        chat_layout.setContentsMargins(16, 15, 16, 14)
-        chat_layout.setSpacing(10)
+        chat_layout.setContentsMargins(17, 14, 17, 13)
+        chat_layout.setSpacing(9)
 
         chat_header = QHBoxLayout()
-        chat_header.setSpacing(10)
-        titles = QVBoxLayout()
-        titles.setSpacing(3)
-        chat_title = QLabel("گفت‌وگوی زنده")
+        chat_heading = QVBoxLayout()
+        chat_heading.setSpacing(2)
+        chat_title = QLabel("گفت‌وگو")
         chat_title.setObjectName("sectionTitle")
-        titles.addWidget(chat_title)
-        chat_hint = QLabel("گفت‌وگوی تو و پاسخ‌های جارویس")
-        chat_hint.setObjectName("muted")
-        titles.addWidget(chat_hint)
-        chat_header.addLayout(titles, 1)
-        ai_mode = QLabel("●  JARVIS READY")
-        ai_mode.setObjectName("eyebrow")
-        chat_header.addWidget(ai_mode)
+        chat_heading.addWidget(chat_title)
+        chat_subtitle = QLabel("پیام‌های تو و پاسخ‌های جارویس")
+        chat_subtitle.setObjectName("muted")
+        chat_heading.addWidget(chat_subtitle)
+        chat_header.addLayout(chat_heading, 1)
+
+        self.ai_status_pill = QLabel("●  LOCAL MODE")
+        self.ai_status_pill.setObjectName("eyebrow")
+        chat_header.addWidget(self.ai_status_pill)
         chat_layout.addLayout(chat_header)
 
         divider = QFrame()
         divider.setFixedHeight(1)
-        divider.setStyleSheet("background:#1d3448;border:none;")
+        divider.setStyleSheet("background:#34323a;border:none;")
         chat_layout.addWidget(divider)
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll.setStyleSheet("""
+            QScrollArea { background-color:#15161d; border:none; }
+            QScrollArea > QWidget > QWidget { background-color:#15161d; }
+        """)
         self.messages_widget = QWidget()
         self.messages_widget.setObjectName("messagesSurface")
         self.messages_widget.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.messages_widget.setStyleSheet("background-color:#15161d;")
         self.messages_layout = QVBoxLayout(self.messages_widget)
-        self.messages_layout.setContentsMargins(6, 8, 8, 8)
+        self.messages_layout.setContentsMargins(7, 8, 7, 8)
         self.messages_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.messages_layout.setSpacing(12)
         self.scroll.setWidget(self.messages_widget)
+        self.scroll.viewport().setAutoFillBackground(False)
+        self.scroll.viewport().setStyleSheet("background-color:#15161d; border:none;")
         chat_layout.addWidget(self.scroll, 1)
-        deck.addWidget(chat_panel, 7)
+        page.addWidget(chat_panel, 1)
 
-        right_column = QVBoxLayout()
-        right_column.setSpacing(12)
-
-        core_panel = QFrame()
-        core_panel.setObjectName("panel")
-        core_layout = QVBoxLayout(core_panel)
-        core_layout.setContentsMargins(14, 15, 14, 14)
-        core_layout.setSpacing(8)
-        core_heading = QLabel("هسته جارویس")
-        core_heading.setObjectName("sectionTitle")
-        core_layout.addWidget(core_heading)
-        core_hint = QLabel("JARVIS CORE / LIVE STATUS")
-        core_hint.setObjectName("eyebrow")
-        core_layout.addWidget(core_hint)
-
-        self.orb = OrbWidget()
-        self.orb.setMinimumSize(180, 190)
-        self.orb.setMaximumSize(260, 260)
-        core_layout.addWidget(self.orb, 1, Qt.AlignmentFlag.AlignCenter)
-
-        self.core_caption = QLabel("آماده دریافت فرمان")
-        self.core_caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.core_caption.setStyleSheet("color:#c7eaf2;font-size:12px;font-weight:800;")
-        core_layout.addWidget(self.core_caption)
-
-        self.core_ai_detail = QLabel("مغز هوش مصنوعی آماده بررسی اتصال")
-        self.core_ai_detail.setObjectName("muted")
-        self.core_ai_detail.setWordWrap(True)
-        self.core_layout = core_layout
-        core_layout.addWidget(self.core_ai_detail)
-        right_column.addWidget(core_panel, 5)
-
-        quick_panel = QFrame()
-        quick_panel.setObjectName("panel")
-        quick_layout = QVBoxLayout(quick_panel)
-        quick_layout.setContentsMargins(14, 13, 14, 13)
-        quick_layout.setSpacing(8)
-        quick_title = QLabel("فرمان‌های سریع")
-        quick_title.setObjectName("sectionTitle")
-        quick_layout.addWidget(quick_title)
-        for label, command in (
-            ("باز کردن نوت‌پد", "نوت پد رو باز کن"),
-            ("باز کردن اکسپلورر", "فایل اکسپلورر رو باز کن"),
-            ("باز کردن ماشین‌حساب", "ماشین حساب رو باز کن"),
-        ):
-            button = QPushButton(label)
-            button.setObjectName("navButton")
-            button.clicked.connect(lambda checked=False, cmd=command: self._process_user_text(cmd))
-            quick_layout.addWidget(button)
-        right_column.addWidget(quick_panel, 2)
-
-        deck.addLayout(right_column, 3)
-        content.addLayout(deck, 1)
-
+        # Composer dock.
         composer = QFrame()
         composer.setObjectName("composer")
         composer_layout = QHBoxLayout(composer)
-        composer_layout.setContentsMargins(11, 10, 11, 10)
-        composer_layout.setSpacing(9)
+        composer_layout.setContentsMargins(10, 9, 10, 9)
+        composer_layout.setSpacing(8)
 
-        self.mic_button = QPushButton("🎙  شروع شنیدن")
+        self.mic_button = QPushButton("شروع ضبط")
         self.mic_button.setObjectName("primary")
         self.mic_button.clicked.connect(self.toggle_listening)
         composer_layout.addWidget(self.mic_button)
@@ -688,17 +506,16 @@ class JARVISWindow(QMainWindow):
         send_button.setObjectName("primary")
         send_button.clicked.connect(self.send_typed_command)
         composer_layout.addWidget(send_button)
-        content.addWidget(composer)
+        page.addWidget(composer)
 
-        footer = QLabel(
-            "JARVIS 0.7.1  •  در حالت ابری، صدای ضبط‌شده پس از توقف برای تبدیل گفتار ارسال می‌شود  •  فایل‌ها فقط با انتخاب تو خوانده می‌شوند"
+        self.core_ai_detail = QLabel(
+            "تشخیص گفتار محلی فعال است. برای دقت بیشتر، حالت ابری را در تنظیمات فعال کن."
         )
-        footer.setObjectName("muted")
-        footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        content.addWidget(footer)
+        self.core_ai_detail.setObjectName("muted")
+        self.core_ai_detail.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        page.addWidget(self.core_ai_detail)
 
-        shell.addLayout(content, 1)
-        shell.addWidget(sidebar)
+        self.sidebar_status = self.status_label
         self.setCentralWidget(root)
 
         self.clock_timer = QTimer(self)
@@ -714,17 +531,28 @@ class JARVISWindow(QMainWindow):
         connected = bool(load_api_key())
         cloud_voice = load_cloud_transcription_enabled()
         if hasattr(self, "ai_status_label"):
-            self.ai_status_label.setText("AI CONNECTED" if connected else "LOCAL MODE")
+            self.ai_status_label.setText("API CONNECTED" if connected else "LOCAL / NO API KEY")
+        if hasattr(self, "ai_status_pill"):
+            self.ai_status_pill.setText("●  AI CONNECTED" if connected else "●  LOCAL MODE")
         if hasattr(self, "core_ai_label"):
-            self.core_ai_label.setText("متصل" if connected else "محلی")
+            self.core_ai_label.setText("متصل" if connected else "بدون کلید API")
         if hasattr(self, "voice_mode_label"):
-            self.voice_mode_label.setText("ابری / دقیق‌تر" if cloud_voice and connected else "محلی / آفلاین")
-        if hasattr(self, "core_ai_detail"):
-            self.core_ai_detail.setText(
-                "تشخیص گفتار ابری فعال است؛ صدا فقط بعد از توقف ارسال می‌شود."
-                if cloud_voice and connected else
-                "تشخیص گفتار محلی فعال است؛ برای دقت بیشتر، حالت ابری را در تنظیمات فعال کن."
+            self.voice_mode_label.setText(
+                "ابری / gpt-transcribe" if cloud_voice and connected else "محلی / Vosk"
             )
+        if hasattr(self, "core_ai_detail"):
+            if cloud_voice and connected:
+                self.core_ai_detail.setText(
+                    "حالت ابری روشن است؛ صدای ضبط‌شده فقط پس از زدن توقف برای تبدیل به OpenAI ارسال می‌شود."
+                )
+            elif connected:
+                self.core_ai_detail.setText(
+                    "کلید API ثبت شده اما تشخیص گفتار هنوز محلی است؛ برای تغییر حالت، تنظیمات را باز کن."
+                )
+            else:
+                self.core_ai_detail.setText(
+                    "تشخیص گفتار فعلاً محلی و آفلاین است. برای حالت ابری باید کلید API با مدیریت سرپرست تنظیم و گزینه آن فعال شود."
+                )
 
     def new_conversation(self) -> None:
         self.chat_history.clear()
@@ -761,13 +589,20 @@ class JARVISWindow(QMainWindow):
 
         bubble = QFrame()
         bubble.setObjectName(object_name)
-        bubble.setMaximumWidth(620)
+        bubble.setMaximumWidth(760)
+        bubble_styles = {
+            "assistantBubble": "QFrame#assistantBubble{background:#202129;border:1px solid #373640;border-left:3px solid #ad8ed1;border-radius:14px;}",
+            "userBubble": "QFrame#userBubble{background:#29251f;border:1px solid #625037;border-right:3px solid #d5aa64;border-radius:14px;}",
+            "systemBubble": "QFrame#systemBubble{background:#1b1b22;border:1px dashed #514a40;border-radius:12px;}",
+        }
+        bubble.setStyleSheet(bubble_styles[object_name])
         bubble_layout = QVBoxLayout(bubble)
-        bubble_layout.setContentsMargins(13, 10, 13, 11)
+        bubble_layout.setContentsMargins(14, 11, 14, 12)
         bubble_layout.setSpacing(5)
 
         sender_label = QLabel(sender_text)
         sender_label.setObjectName("bubbleSender")
+        sender_label.setStyleSheet("color:#d6ad70;font-size:9px;font-weight:900;letter-spacing:1px;background:transparent;")
         bubble_layout.addWidget(sender_label)
 
         body = QLabel(message)
@@ -775,6 +610,7 @@ class JARVISWindow(QMainWindow):
         body.setWordWrap(True)
         body.setTextFormat(Qt.TextFormat.PlainText)
         body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        body.setStyleSheet("color:#eeeae2;font-size:12px;background:transparent;")
         bubble_layout.addWidget(body)
 
         self.messages_layout.addWidget(bubble, 0, alignment)
@@ -789,7 +625,7 @@ class JARVISWindow(QMainWindow):
         self._append_message("سیستم", message)
 
     def _set_listening(self, active: bool) -> None:
-        self.orb.set_active(active)
+        self.waveform.set_active(active)
         self.mic_button.setEnabled(not active and not self.cloud_processing)
         self.stop_button.setEnabled(active)
         if active:
