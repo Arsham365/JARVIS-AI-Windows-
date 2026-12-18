@@ -87,3 +87,9 @@ Restores the microphone button and idle UI state after cloud transcription finis
 - Ambiguous or missing matches are reported; JARVIS does not guess and launch an unrelated item.
 - Adds unit tests for command parsing, safe file opening, script blocking, and allowlisted app launch.
 - Refines the UI with a dark navy, cyan, and violet palette, compact system monitor, and larger conversation canvas.
+
+
+## Hotfix 0.9.1 — startup crash fix
+- Fixes `AttributeError: 'JARVISWindow' object has no attribute '_launcher_extra_roots'`.
+- Defines the callback as a real method on `JARVISWindow`; it returns the last folder explicitly selected by the user in the file manager.
+- Adds startup-hook unit and smoke tests so the missing method is caught before packaging.

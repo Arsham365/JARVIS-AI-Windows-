@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QVBoxLayout, QWidget, QScrollArea, QSizePolicy
 )
 
-APP_NAME = "JARVIS AI 0.9.0"
+APP_NAME = "JARVIS AI 0.9.1"
 SAMPLE_RATE = 16000
 
 
@@ -245,7 +245,7 @@ class VoiceSpectrumWidget(QWidget):
 class JARVISWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("JARVIS AI 0.9.0 | Desktop Assistant")
+        self.setWindowTitle("JARVIS AI 0.9.1 | Desktop Assistant")
         self.setMinimumSize(1120, 720)
         self.resize(1480, 900)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
@@ -542,7 +542,7 @@ class JARVISWindow(QMainWindow):
         page.addWidget(composer)
 
         footer = QLabel(
-            "JARVIS 0.9.0  •  برنامه‌ها از میان‌برهای نصب‌شده  •  بازی‌ها از کتابخانه Steam / Epic  •  فایل‌ها از پوشه‌های کاربر"
+            "JARVIS 0.9.1  •  برنامه‌ها از میان‌برهای نصب‌شده  •  بازی‌ها از کتابخانه Steam / Epic  •  فایل‌ها از پوشه‌های کاربر"
         )
         footer.setObjectName("muted")
         footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -553,6 +553,12 @@ class JARVISWindow(QMainWindow):
         self.clock_timer.timeout.connect(self._update_clock)
         self.clock_timer.start(1000)
         self._refresh_ai_status()
+
+    def _launcher_extra_roots(self) -> list[str]:
+        """Return the last folder explicitly selected in the file manager."""
+        settings = QSettings("JARVIS-AI", "JARVIS")
+        last_folder = settings.value("last_file_folder", "", type=str)
+        return [last_folder] if last_folder else []
 
     def _update_clock(self) -> None:
         if hasattr(self, "clock_label"):
