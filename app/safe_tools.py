@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
+from launcher import open_user_file
+from PySide6.QtCore import Qt, QUrl, QSettings
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QListWidget,
@@ -111,6 +113,7 @@ class FileAccessDialog(QDialog):
             return
 
         self.current_folder = folder
+        QSettings("JARVIS-AI", "JARVIS").setValue("last_file_folder", str(folder))
         self.folder_label.setText(str(folder))
         self.open_folder_button.setEnabled(True)
         self.preview.clear()
@@ -190,7 +193,10 @@ class FileAccessDialog(QDialog):
             self.preview.clear()
             self.refresh_list()
         else:
-            self.preview_item(item)
+            ok, message = open_user_file(path)
+            self.status.setText(message)
+            if not ok:
+                QMessageBox.warning(self, "بازکردن فایل", message)
 
     def open_folder(self) -> None:
         if self.current_folder is not None:

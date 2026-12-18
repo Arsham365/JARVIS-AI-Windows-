@@ -74,3 +74,16 @@ Restores the microphone button and idle UI state after cloud transcription finis
 - Separate high-contrast message bubbles for user, JARVIS, and system messages.
 - Status indicators clearly distinguish local Vosk, API-key availability, and cloud gpt-transcribe mode.
 - Preserves speech, chat, file manager, and allowlisted local commands.
+
+
+## Version 0.9.0 — app, game, and file launch fixes
+- Parses Persian and English open/run/launch/play requests.
+- Built-in Windows apps launch from a fixed allowlist using argument arrays; no user-supplied shell, CMD, or PowerShell commands are executed.
+- Installed apps are discovered from Start Menu and Desktop shortcuts.
+- Installed Steam games are discovered through local appmanifest files; Epic games through local launcher manifests and the Epic URI protocol.
+- File lookup is limited to Desktop, Documents, Downloads, Pictures, Videos, Music, and a folder explicitly selected in the JARVIS file manager.
+- Documents open with the Windows default app; executables and scripts are blocked from the document-opening path.
+- Double-clicking a file in the file manager opens it with the default app; single-click preview remains local and limited.
+- Ambiguous or missing matches are reported; JARVIS does not guess and launch an unrelated item.
+- Adds unit tests for command parsing, safe file opening, script blocking, and allowlisted app launch.
+- Refines the UI with a dark navy, cyan, and violet palette, compact system monitor, and larger conversation canvas.
