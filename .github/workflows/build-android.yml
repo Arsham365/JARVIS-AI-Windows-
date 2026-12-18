@@ -1,0 +1,69 @@
+name: JARVIS Android Preview Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - "docs/MOBILE_ROADMAP_FA.md"
+      - ".github/workflows/build-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: true
+
+      - name: Generate Android host project
+        shell: bash
+        run: |
+          PROJECT_DIR="$RUNNER_TEMP/jarvis_mobile"
+          flutter create --platforms=android --org com.jarvis.ai --project-name jarvis_mobile "$PROJECT_DIR"
+          rm -rf "$PROJECT_DIR/lib"
+          cp -R mobile/lib "$PROJECT_DIR/lib"
+          cp mobile/pubspec.yaml "$PROJECT_DIR/pubspec.yaml"
+          rm -rf "$PROJECT_DIR/test"
+          cp -R mobile/test "$PROJECT_DIR/test"
+          rm -f "$PROJECT_DIR/analysis_options.yaml"
+          mkdir -p "$PROJECT_DIR/android/app/src/main/kotlin/com/jarvis/ai/jarvis_mobile"
+          cp mobile/android/AndroidManifest.xml "$PROJECT_DIR/android/app/src/main/AndroidManifest.xml"
+          cp mobile/android/MainActivity.kt "$PROJECT_DIR/android/app/src/main/kotlin/com/jarvis/ai/jarvis_mobile/MainActivity.kt"
+          sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 36/' "$PROJECT_DIR/android/app/build.gradle.kts"
+          grep -q 'targetSdk = 36' "$PROJECT_DIR/android/app/build.gradle.kts"
+          echo "JARVIS_PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Resolve Flutter packages
+        working-directory: ${{ runner.temp }}/jarvis_mobile
+        run: flutter pub get
+
+      - name: Analyze Dart source
+        working-directory: ${{ runner.temp }}/jarvis_mobile
+        run: flutter analyze --no-pub
+
+      - name: Run widget tests
+        working-directory: ${{ runner.temp }}/jarvis_mobile
+        run: flutter test --no-pub
+
+      - name: Build debug APK for private device testing
+        working-directory: ${{ runner.temp }}/jarvis_mobile
+        run: flutter build apk --debug
+
+      - name: Upload Android preview APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Android-Preview-0.1.0
+          path: ${{ runner.temp }}/jarvis_mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
