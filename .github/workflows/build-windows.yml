@@ -52,7 +52,7 @@ jobs:
       - name: Smoke test packaged desktop window
         shell: pwsh
         run: |
-          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:QT_QPA_PLATFORM = 'windows'
           $preview = Join-Path $PWD 'JARVIS_UI_Preview.png'
           $process = Start-Process -FilePath 'dist/JARVIS/JARVIS.exe' -ArgumentList @('--self-test', '--screenshot-path', $preview) -PassThru -Wait -WindowStyle Hidden
           if ($process.ExitCode -ne 0) { throw "Packaged JARVIS desktop startup smoke test failed with exit code $($process.ExitCode)." }
