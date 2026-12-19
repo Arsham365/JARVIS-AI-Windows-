@@ -891,6 +891,10 @@ class JARVISWindow(QMainWindow):
         orb_panel.setMinimumWidth(280)
         self.orb_widget = CoreOrbWidget()
         orb_body.addWidget(self.orb_widget, 1)
+        self.core_caption = QLabel("READY FOR YOUR COMMAND")
+        self.core_caption.setObjectName("statusGreen")
+        self.core_caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        orb_body.addWidget(self.core_caption)
         orb_caption = QLabel("J A R V I S     /     PERSONAL DESKTOP INTELLIGENCE")
         orb_caption.setObjectName("eyebrow")
         orb_caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -1330,8 +1334,11 @@ class JARVISWindow(QMainWindow):
 
     def _toggle_focus_mode(self) -> None:
         self._focus_mode = not self._focus_mode
-        self.sidebar.setVisible(not self._focus_mode)
         self.focus_mode_button.setText("✧  Exit Focus Mode" if self._focus_mode else "✧  Focus Mode")
+        if self._focus_mode:
+            self.showFullScreen()
+        else:
+            self.showNormal()
 
     def _show_info_dialog(self, title: str, message: str) -> None:
         QMessageBox.information(self, title, message)
@@ -1363,33 +1370,6 @@ class JARVISWindow(QMainWindow):
         )
         self._show_info_dialog("Executive Briefing", summary)
         self._add_activity("BRIEFING", "Local device status summary generated", "DONE")
-
-    def _refresh_ai_status(self) -> None:
-        connected = bool(load_api_key())
-        cloud_voice = load_cloud_transcription_enabled()
-        if hasattr(self, "ai_status_label"):
-            self.ai_status_label.setText("API CONNECTED" if connected else "LOCAL / NO API KEY")
-        if hasattr(self, "ai_status_pill"):
-            self.ai_status_pill.setText("●  AI CONNECTED" if connected else "●  LOCAL MODE")
-        if hasattr(self, "core_ai_label"):
-            self.core_ai_label.setText("متصل" if connected else "بدون کلید API")
-        if hasattr(self, "voice_mode_label"):
-            self.voice_mode_label.setText(
-                "ابری / gpt-transcribe" if cloud_voice and connected else "محلی / Vosk"
-            )
-        if hasattr(self, "core_ai_detail"):
-            if cloud_voice and connected:
-                self.core_ai_detail.setText(
-                    "حالت ابری روشن است؛ صدای ضبط‌شده فقط پس از زدن توقف برای تبدیل به OpenAI ارسال می‌شود."
-                )
-            elif connected:
-                self.core_ai_detail.setText(
-                    "کلید API ثبت شده اما تشخیص گفتار هنوز محلی است؛ برای تغییر حالت، تنظیمات را باز کن."
-                )
-            else:
-                self.core_ai_detail.setText(
-                    "تشخیص گفتار فعلاً محلی و آفلاین است. برای حالت ابری باید کلید API با مدیریت سرپرست تنظیم و گزینه آن فعال شود."
-                )
 
     def new_conversation(self) -> None:
         self.chat_history.clear()
@@ -1536,7 +1516,9 @@ class JARVISWindow(QMainWindow):
 
     def _set_cloud_processing(self, active: bool) -> None:
         self.cloud_processing = active
-        self.mic_button.setEnabled(not active and not (self.cloud_speech_worker and self.cloud_speech_worker.isRunning()))
+        listening_now = bool(self.cloud_speech_worker and self.cloud_speech_worker.isRunning())
+        self.mic_button.setEnabled(not active and not listening_now)
+        self.side_mic_button.setEnabled(not active and not listening_now)
         self.stop_button.setEnabled(False)
         if active:
             self.status_label.setText("●  SYSTEM STATUS  •  TRANSCRIBING")
