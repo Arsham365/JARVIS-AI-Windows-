@@ -1807,9 +1807,9 @@ def run_startup_smoke_test() -> int:
             raise RuntimeError(f"Unable to save dashboard preview to {screenshot_path}")
         diagnostic_path = screenshot_path.with_name("JARVIS_UI_FontDiagnostics.txt")
         diagnostic_path.write_text(
-            "Selected UI font: " + UI_FONT_FAMILY + "\\n"
-            + "Available Qt font families:\\n"
-            + "\\n".join(QFontDatabase.families()),
+            "Selected UI font: " + UI_FONT_FAMILY + "\n"
+            + "Available Qt font families:\n"
+            + "\n".join(QFontDatabase.families()),
             encoding="utf-8"
         )
 
