@@ -893,6 +893,23 @@ class JARVISWindow(QMainWindow):
         event.accept()
 
 
+def run_startup_smoke_test() -> int:
+    """Create and close the real Qt window for CI verification of packaged startup."""
+    app = QApplication([sys.argv[0]])
+    app.setApplicationName(APP_NAME)
+    app.setFont(QFont("Segoe UI", 10))
+    window = JARVISWindow()
+    window.show()
+    app.processEvents()
+    if not window.isVisible():
+        raise RuntimeError("JARVIS main window did not become visible.")
+    window.close()
+    app.processEvents()
+    if window.isVisible():
+        raise RuntimeError("JARVIS main window did not close cleanly.")
+    return 0
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
@@ -903,4 +920,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if "--self-test" in sys.argv[1:]:
+        raise SystemExit(run_startup_smoke_test())
     raise SystemExit(main())

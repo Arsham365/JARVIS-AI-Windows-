@@ -48,6 +48,13 @@ jobs:
         run: |
           pyinstaller --noconfirm --clean --windowed --onedir --name JARVIS --collect-all vosk --collect-all sounddevice --collect-all PySide6 --collect-all keyring --collect-all openai --hidden-import win32ctypes.pywin32 --hidden-import pyttsx3.drivers.sapi5 --hidden-import safe_tools --hidden-import ai_brain --hidden-import voice_recognition --hidden-import launcher --add-data "models/vosk-model-small-fa-0.42;models/vosk-model-small-fa-0.42" app/main.py
 
+      - name: Smoke test packaged desktop window
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          & 'dist/JARVIS/JARVIS.exe' '--self-test'
+          if ($LASTEXITCODE -ne 0) { throw "Packaged JARVIS desktop startup smoke test failed with exit code $LASTEXITCODE." }
+
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
 
