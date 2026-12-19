@@ -182,8 +182,8 @@ class VoiceSpectrumWidget(QWidget):
     """Minimal audio spectrum; a deliberate replacement for the oversized glowing orb."""
     def __init__(self) -> None:
         super().__init__()
-        self.setMinimumSize(250, 116)
-        self.setMaximumHeight(150)
+        self.setMinimumSize(80, 24)
+        self.setMaximumHeight(90)
         self.phase = 0.0
         self.active = False
         self.timer = QTimer(self)
@@ -209,21 +209,23 @@ class VoiceSpectrumWidget(QWidget):
         height = self.height()
         mid = height * 0.5
 
+        margin = max(6.0, min(18.0, width * 0.08))
         painter.setPen(QPen(QColor(76, 80, 92, 75), 1))
-        painter.drawLine(18, int(mid), width - 18, int(mid))
-        for x in range(22, width - 18, 30):
-            painter.drawLine(x, int(mid - 4), x, int(mid + 4))
+        painter.drawLine(int(margin), int(mid), int(width - margin), int(mid))
+        tick_step = max(16, int(width / 7))
+        for x in range(int(margin + 4), int(width - margin), tick_step):
+            painter.drawLine(x, int(mid - 3), x, int(mid + 3))
 
         gradient = QLinearGradient(0, 0, width, 0)
         gradient.setColorAt(0.0, QColor(224, 172, 91))
         gradient.setColorAt(0.48, QColor(174, 143, 226))
         gradient.setColorAt(1.0, QColor(113, 197, 186))
 
-        bars = max(28, min(64, width // 7))
-        gap = 3.0
-        usable = width - 36
-        bar_width = max(2.0, (usable - (bars - 1) * gap) / bars)
-        start_x = 18.0
+        bars = max(12, min(56, width // 5))
+        usable = max(1.0, width - 2 * margin)
+        gap = max(1.0, min(2.8, usable / max(1, bars * 5)))
+        bar_width = max(1.3, (usable - (bars - 1) * gap) / bars)
+        start_x = margin
         max_height = height * 0.72
 
         painter.setPen(Qt.PenStyle.NoPen)

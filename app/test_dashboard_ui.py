@@ -24,6 +24,19 @@ class DashboardWidgetTests(unittest.TestCase):
         self.assertGreater(image.width(), 100)
         widget.close()
 
+    def test_voice_spectrum_fits_compact_dashboard_regions(self):
+        from main import VoiceSpectrumWidget
+        widget = VoiceSpectrumWidget()
+        self.assertLessEqual(widget.minimumWidth(), 90)
+        self.assertLessEqual(widget.minimumHeight(), 32)
+        widget.resize(100, 32)
+        widget.show()
+        self.app.processEvents()
+        image = widget.grab().toImage()
+        self.assertFalse(image.isNull())
+        self.assertEqual(image.width(), 100)
+        widget.close()
+
     def test_system_gauge_accepts_live_metrics(self):
         gauge = GaugeWidget("CPU", 12)
         gauge.set_value(68)
