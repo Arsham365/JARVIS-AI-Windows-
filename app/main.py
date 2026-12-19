@@ -443,6 +443,18 @@ class JARVISWindow(QMainWindow):
         self.voice_worker.warning.connect(self._show_warning)
         self.voice_worker.start()
         self._build_ui()
+        self._add_activity("SYSTEM", "Command center initialized", "READY")
+        self._add_activity(
+            "VOICE",
+            "Persian Vosk model ready" if resource_path("models/vosk-model-small-fa-0.42").exists()
+            else "Persian model not found",
+            "LOCAL"
+        )
+        self._add_activity(
+            "AI CORE",
+            "OpenAI provider configured" if load_api_key() else "Local command mode",
+            "READY"
+        )
         self._append_message(
             "JARVIS",
             "سلام! من جارویس هستم. برای شروع، دکمه میکروفون را روشن کن یا فرمانت را تایپ کن."
