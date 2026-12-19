@@ -30,6 +30,7 @@ jobs:
       - name: Check Python syntax and required imports
         shell: pwsh
         run: |
+          $env:QT_QPA_PLATFORM = 'offscreen'
           python -m compileall -q app
           python -m unittest discover -s app -p "test_*.py" -v
           python -c "import sys; sys.path.insert(0, 'app'); import main; assert callable(getattr(main.JARVISWindow, '_launcher_extra_roots', None)); from ai_brain import AIWorker, AISettingsDialog, APIConnectionTestWorker, load_cloud_transcription_enabled; from safe_tools import FileAccessDialog; from voice_recognition import CloudTranscriptionWorker; from launcher import WindowsLauncher; print('JARVIS v0.9.1 imports and startup hooks OK')"
@@ -52,8 +53,18 @@ jobs:
         shell: pwsh
         run: |
           $env:QT_QPA_PLATFORM = 'offscreen'
-          & 'dist/JARVIS/JARVIS.exe' '--self-test'
-          if ($LASTEXITCODE -ne 0) { throw "Packaged JARVIS desktop startup smoke test failed with exit code $LASTEXITCODE." }
+          $preview = Join-Path $PWD 'JARVIS_UI_Preview.png'
+          $process = Start-Process -FilePath 'dist/JARVIS/JARVIS.exe' -ArgumentList @('--self-test', '--screenshot-path', $preview) -PassThru -Wait -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) { throw "Packaged JARVIS desktop startup smoke test failed with exit code $($process.ExitCode)." }
+          if (!(Test-Path $preview)) { throw "JARVIS dashboard screenshot was not created." }
+
+      - name: Upload desktop dashboard preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Windows-Dashboard-Preview
+          path: JARVIS_UI_Preview.png
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress

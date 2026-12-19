@@ -11,6 +11,7 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 
+import psutil
 import sounddevice as sd
 import pyttsx3
 from vosk import KaldiRecognizer, Model
@@ -18,11 +19,12 @@ from ai_brain import AIWorker, AISettingsDialog, load_api_key, load_model, load_
 from voice_recognition import CloudTranscriptionWorker
 from safe_tools import FileAccessDialog
 from launcher import WindowsLauncher
-from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot, QSettings
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QBrush
+from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot, QSettings, QRectF, QPointF
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QBrush, QLinearGradient, QRadialGradient
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
-    QMessageBox, QPushButton, QVBoxLayout, QWidget, QScrollArea, QSizePolicy
+    QApplication, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+    QMainWindow, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout,
+    QWidget, QTextBrowser
 )
 
 APP_NAME = "JARVIS AI 0.9.1"
@@ -242,13 +244,192 @@ class VoiceSpectrumWidget(QWidget):
         painter.end()
 
 
+class CoreOrbWidget(QWidget):
+    """Animated holographic JARVIS core, drawn natively with Qt."""
+    def __init__(self) -> None:
+        super().__init__()
+        self.phase = 0.0
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._tick)
+        self.timer.start(42)
+        self.setMinimumSize(250, 150)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+    def _tick(self) -> None:
+        self.phase = (self.phase + 0.9) % 360
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        import math
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        w, h = self.width(), self.height()
+        cx, cy = w / 2.0, h / 2.0
+        radius = min(w * 0.205, h * 0.385)
+        radius = max(48.0, radius)
+
+        painter.fillRect(self.rect(), QColor("#061323"))
+
+        # Star field and subtle technical grid.
+        for i in range(44):
+            x = (i * 73 + 19) % max(w, 1)
+            y = (i * 41 + 13) % max(h, 1)
+            alpha = 45 + int(35 * (0.5 + 0.5 * math.sin(self.phase * 0.035 + i)))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(91, 196, 235, alpha))
+            painter.drawEllipse(QPointF(float(x), float(y)), 1.0 if i % 3 else 1.5, 1.0 if i % 3 else 1.5)
+
+        # Orbit ellipses.
+        painter.save()
+        painter.translate(cx, cy)
+        painter.rotate(self.phase * 0.23)
+        for width_factor, height_factor, alpha in ((2.20, 0.62, 92), (2.65, 0.38, 76), (1.95, 0.92, 48)):
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(83, 201, 239, alpha), 1.0))
+            painter.drawEllipse(QRectF(-radius * width_factor / 2, -radius * height_factor / 2,
+                                       radius * width_factor, radius * height_factor))
+        painter.restore()
+
+        # Holographic ground rings.
+        painter.save()
+        painter.translate(cx, cy + radius * 0.83)
+        painter.rotate(-8)
+        for idx in range(9):
+            ww = radius * (2.65 - idx * 0.18)
+            hh = radius * (0.43 - idx * 0.028)
+            painter.setPen(QPen(QColor(40, 197, 237, max(22, 95 - idx * 8)), 1.0))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(QRectF(-ww / 2, -hh / 2, ww, hh))
+        painter.restore()
+
+        # Core glow.
+        glow = QRadialGradient(QPointF(cx - radius * 0.22, cy - radius * 0.28), radius * 1.4)
+        glow.setColorAt(0.0, QColor(53, 161, 219, 108))
+        glow.setColorAt(0.52, QColor(13, 69, 119, 68))
+        glow.setColorAt(1.0, QColor(4, 20, 39, 0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(glow)
+        painter.drawEllipse(QRectF(cx - radius * 1.5, cy - radius * 1.5, radius * 3.0, radius * 3.0))
+
+        # Sphere body.
+        body = QRadialGradient(QPointF(cx - radius * 0.34, cy - radius * 0.40), radius * 1.55)
+        body.setColorAt(0.0, QColor("#183d60"))
+        body.setColorAt(0.48, QColor("#0b2846"))
+        body.setColorAt(1.0, QColor("#061426"))
+        painter.setBrush(body)
+        painter.setPen(QPen(QColor(89, 217, 250, 190), 1.4))
+        painter.drawEllipse(QRectF(cx - radius, cy - radius, radius * 2, radius * 2))
+
+        # Latitude and longitude wireframe.
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        for k in (-0.78, -0.56, -0.32, 0.0, 0.32, 0.56, 0.78):
+            yy = cy + k * radius
+            half = radius * math.sqrt(max(0.0, 1.0 - k * k))
+            painter.setPen(QPen(QColor(79, 183, 226, 65 if k else 118), 0.8))
+            painter.drawEllipse(QRectF(cx - half, yy - max(4.0, radius * 0.12 * (1 - abs(k))),
+                                       half * 2, max(8.0, radius * 0.24 * (1 - abs(k)))))
+        for angle in range(0, 180, 22):
+            painter.save()
+            painter.translate(cx, cy)
+            painter.rotate(angle + self.phase * 0.12)
+            painter.setPen(QPen(QColor(73, 179, 225, 58), 0.75))
+            painter.drawEllipse(QRectF(-radius * 0.34, -radius, radius * 0.68, radius * 2))
+            painter.restore()
+
+        # Network nodes on the sphere and orbit.
+        for i in range(26):
+            angle = math.radians(i * 137.5 + self.phase * 0.55)
+            orbit = radius * (0.48 + 0.38 * ((i % 5) / 5))
+            x = cx + math.cos(angle) * orbit
+            y = cy + math.sin(angle) * orbit * 0.82
+            pulse = 0.5 + 0.5 * math.sin(self.phase * 0.06 + i)
+            node = QColor(98, 229, 255, int(75 + pulse * 140))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(node)
+            painter.drawEllipse(QPointF(x, y), 1.4 + pulse * 1.6, 1.4 + pulse * 1.6)
+
+        # Bright orbit beacons.
+        for side in (-1, 1):
+            bx = cx + side * radius * 1.34
+            by = cy + math.sin(math.radians(self.phase * 1.1 + side * 28)) * radius * 0.10
+            painter.setPen(QPen(QColor(91, 224, 255, 170), 1.0))
+            painter.setBrush(QColor(105, 228, 255, 190))
+            painter.drawEllipse(QPointF(bx, by), 3.1, 3.1)
+            painter.setPen(QPen(QColor(80, 207, 245, 90), 1.0))
+            painter.drawLine(QPointF(bx - side * 12, by), QPointF(bx + side * 12, by))
+
+        # Core typography.
+        painter.setPen(QColor("#70edff"))
+        painter.setFont(QFont("Segoe UI", max(13, int(radius * 0.27)), QFont.Weight.Bold))
+        painter.drawText(QRectF(cx - radius * 0.95, cy - 14, radius * 1.9, 32),
+                         Qt.AlignmentFlag.AlignCenter, "J A R V I S")
+        painter.setPen(QColor("#91eaff"))
+        painter.setFont(QFont("Segoe UI", max(7, int(radius * 0.105)), QFont.Weight.DemiBold))
+        painter.drawText(QRectF(cx - radius * 0.65, cy + 18, radius * 1.3, 20),
+                         Qt.AlignmentFlag.AlignCenter, "A I   C O R E")
+        painter.setPen(QColor("#7fa8c8"))
+        painter.setFont(QFont("Segoe UI", 7))
+        painter.drawText(QRectF(cx - 60, cy + 39, 120, 14),
+                         Qt.AlignmentFlag.AlignCenter, "DESKTOP COMMAND CENTER")
+        painter.end()
+
+
+class GaugeWidget(QWidget):
+    """Compact live system gauge for CPU, RAM, or disk."""
+    def __init__(self, title: str, value: float = 0.0) -> None:
+        super().__init__()
+        self.title = title
+        self.value = max(0.0, min(100.0, float(value)))
+        self.setMinimumSize(70, 76)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+    def set_value(self, value: float) -> None:
+        self.value = max(0.0, min(100.0, float(value)))
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        side = min(w - 12, h - 15)
+        side = max(36, side)
+        rect = QRectF((w - side) / 2, 4, side, side)
+        pen = QPen(QColor("#183b56"), 5.5)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawArc(rect, 225 * 16, -270 * 16)
+
+        active_pen = QPen(QColor("#37d7f0"), 5.5)
+        active_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(active_pen)
+        painter.drawArc(rect, 225 * 16, int(-270 * 16 * self.value / 100.0))
+
+        painter.setPen(QColor("#f0f7ff"))
+        painter.setFont(QFont("Segoe UI", max(8, int(side * 0.17)), QFont.Weight.Bold))
+        painter.drawText(QRectF(0, rect.top() + side * 0.32, w, side * 0.32),
+                         Qt.AlignmentFlag.AlignCenter, f"{self.value:.0f}%")
+        painter.setPen(QColor("#83a8c6"))
+        painter.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
+        painter.drawText(QRectF(0, rect.bottom() + 2, w, 14),
+                         Qt.AlignmentFlag.AlignCenter, self.title.upper())
+        painter.end()
+
+
 class JARVISWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("JARVIS AI 0.9.1 | Desktop Assistant")
-        self.setMinimumSize(1120, 720)
-        self.resize(1480, 900)
-        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.setWindowTitle("JARVIS AI 0.9.1 | Command Center")
+        self.setMinimumSize(1120, 650)
+        self.resize(1480, 830)
+        self.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.ui_message_history: list[tuple[str, str, datetime]] = []
+        self.activity_events: list[tuple[str, str, str, datetime]] = []
+        self.chat_dialog: QDialog | None = None
+        self.chat_messages_layout: QVBoxLayout | None = None
+        self._focus_mode = False
         self.speech_worker: SpeechWorker | None = None
         self.cloud_speech_worker: CloudTranscriptionWorker | None = None
         self.cloud_processing = False
@@ -271,288 +452,701 @@ class JARVISWindow(QMainWindow):
 
     def _build_ui(self) -> None:
         self.setStyleSheet("""
-            QMainWindow, QWidget#root { background:#080d18; color:#eaf3ff; }
-            QFrame#header {
-                background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #151e32,stop:1 #0e1626);
-                border:1px solid #293852; border-radius:18px;
+            QMainWindow, QWidget#root {
+                background:#06101e;
+                color:#e7f4ff;
             }
-            QFrame#chatPanel {
-                background:#101827; border:1px solid #26354d; border-radius:19px;
+            QFrame#sidebar {
+                background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #0b1c2d,stop:1 #071322);
+                border:1px solid #183b52;
+                border-radius:12px;
             }
-            QFrame#sidePanel {
-                background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #111d30,stop:1 #0c1422);
-                border:1px solid #263850; border-radius:19px;
+            QFrame#topbar {
+                background:#0b1b2b;
+                border:1px solid #1d4058;
+                border-radius:11px;
             }
-            QFrame#card {
-                background:#162238; border:1px solid #2c405e; border-radius:14px;
+            QFrame#dashboardPanel {
+                background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #0b1a2a,stop:1 #081523);
+                border:1px solid #1b4560;
+                border-radius:11px;
             }
-            QFrame#composer {
-                background:#101a2a; border:1px solid #344966; border-radius:17px;
+            QFrame#dashboardPanel:hover {
+                border:1px solid #286888;
             }
-            QLabel#brand { color:#f3f7ff; font-size:24px; font-weight:900; letter-spacing:3px; }
-            QLabel#eyebrow { color:#74d7ea; font-size:9px; font-weight:900; letter-spacing:1.8px; }
-            QLabel#heroTitle { color:#f4f7ff; font-size:22px; font-weight:800; }
-            QLabel#sectionTitle { color:#edf4ff; font-size:15px; font-weight:800; }
-            QLabel#muted { color:#8da2bd; font-size:11px; }
-            QLabel#status {
-                color:#88ebcf; background:#102b2e; border:1px solid #24665e;
-                border-radius:10px; padding:7px 11px; font-size:10px; font-weight:800;
+            QFrame#smallCard {
+                background:#10243a;
+                border:1px solid #244c68;
+                border-radius:8px;
             }
-            QLabel#metricLabel { color:#8ea4c3; font-size:8px; font-weight:900; letter-spacing:1.2px; }
-            QLabel#metricValue { color:#ecf4ff; font-size:13px; font-weight:800; }
-            QLabel#bubbleSender { color:#79dced; font-size:9px; font-weight:900; letter-spacing:1px; }
-            QLabel#bubbleText { color:#eaf2fc; font-size:12px; }
-            QFrame#assistantBubble {
-                background:#17263d; border:1px solid #304d70;
-                border-left:3px solid #a48df5; border-radius:14px;
+            QFrame#voiceCard {
+                background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #10283e,stop:1 #0a192a);
+                border:1px solid #255a76;
+                border-radius:10px;
             }
-            QFrame#userBubble {
-                background:#133347; border:1px solid #286381;
-                border-right:3px solid #58cce4; border-radius:14px;
+            QFrame#footerBar {
+                background:#081827;
+                border:1px solid #1a4a65;
+                border-radius:12px;
             }
-            QFrame#systemBubble {
-                background:#1b2332; border:1px dashed #42516a; border-radius:12px;
+            QLabel#brand {
+                color:#e9fbff;
+                font-size:23px;
+                font-weight:900;
+                letter-spacing:4px;
             }
-            QLineEdit#commandInput {
-                background:#0b1422; border:1px solid #344b69; border-radius:13px;
-                padding:14px 16px; color:#f0f7ff; font-size:13px;
-                selection-background-color:#37678b;
+            QLabel#brandSub {
+                color:#55cfe6;
+                font-size:8px;
+                font-weight:900;
+                letter-spacing:2px;
             }
-            QLineEdit#commandInput:focus { border:1px solid #6ad8ec; }
-            QPushButton {
-                background:#1b2b42; color:#e7f1ff; border:1px solid #3a526f;
-                border-radius:11px; padding:10px 13px; font-size:10px; font-weight:800;
+            QLabel#eyebrow {
+                color:#64d9ef;
+                font-size:8px;
+                font-weight:900;
+                letter-spacing:1.35px;
             }
-            QPushButton:hover { background:#263c59; border-color:#6a8bb5; }
+            QLabel#panelTitle {
+                color:#a8e8f7;
+                font-size:10px;
+                font-weight:900;
+                letter-spacing:1.0px;
+            }
+            QLabel#mainClock {
+                color:#65e8ff;
+                font-size:23px;
+                font-weight:900;
+                letter-spacing:1px;
+            }
+            QLabel#dateLabel {
+                color:#a8c8df;
+                font-size:8px;
+                font-weight:700;
+            }
+            QLabel#muted {
+                color:#86a8c2;
+                font-size:9px;
+            }
+            QLabel#value {
+                color:#eff8ff;
+                font-size:11px;
+                font-weight:800;
+            }
+            QLabel#statusGreen {
+                color:#67f1c1;
+                font-size:8px;
+                font-weight:900;
+            }
+            QLabel#statusAmber {
+                color:#ffd06f;
+                font-size:8px;
+                font-weight:900;
+            }
+            QLabel#statusBlue {
+                color:#74dcf2;
+                font-size:8px;
+                font-weight:900;
+            }
+            QPushButton#navButton {
+                text-align:left;
+                background:transparent;
+                border:1px solid transparent;
+                border-radius:7px;
+                color:#a9c5db;
+                padding:8px 9px;
+                font-size:9px;
+                font-weight:700;
+            }
+            QPushButton#navButton:hover {
+                background:#102b42;
+                border:1px solid #20526d;
+                color:#e3faff;
+            }
+            QPushButton#navActive {
+                text-align:left;
+                background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #124263,stop:1 #0c2d48);
+                border:1px solid #2e9abb;
+                border-radius:7px;
+                color:#eaffff;
+                padding:8px 9px;
+                font-size:9px;
+                font-weight:900;
+            }
+            QPushButton#quickButton {
+                text-align:left;
+                background:#0e263b;
+                border:1px solid #27516a;
+                border-radius:7px;
+                color:#d5efff;
+                padding:7px 8px;
+                font-size:9px;
+                font-weight:700;
+            }
+            QPushButton#quickButton:hover {
+                background:#153b56;
+                border-color:#4bc0dc;
+            }
+            QPushButton#iconButton {
+                background:#0c2134;
+                color:#92dcee;
+                border:1px solid #244c66;
+                border-radius:8px;
+                padding:5px 8px;
+                font-size:12px;
+            }
             QPushButton#primary {
-                background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #237c9a,stop:1 #4a65ae);
-                border:1px solid #75d9ed; color:#ffffff; padding:12px 16px;
+                background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #138cae,stop:1 #245c9d);
+                border:1px solid #59dff5;
+                border-radius:20px;
+                color:#ffffff;
+                padding:8px 15px;
+                font-size:9px;
+                font-weight:900;
             }
             QPushButton#primary:hover {
-                background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2c9ab7,stop:1 #647ed0);
+                background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #19a9ce,stop:1 #3476ba);
             }
-            QPushButton#stopButton { background:#352235; color:#ffd2dd; border:1px solid #86566c; }
-            QPushButton#quietButton { background:transparent; color:#aabbd1; border:1px solid #34435a; }
-            QScrollArea { background:#101827; border:none; }
-            QScrollArea QWidget#messagesSurface { background:#101827; }
-            QScrollBar:vertical { background:#101827; width:7px; margin:3px; border-radius:3px; }
-            QScrollBar::handle:vertical { background:#3d5d83; min-height:28px; border-radius:3px; }
+            QPushButton#subtleButton {
+                background:#0d2438;
+                color:#a8d7e9;
+                border:1px solid #234d68;
+                border-radius:8px;
+                padding:7px 9px;
+                font-size:8px;
+                font-weight:800;
+            }
+            QLineEdit#searchInput, QLineEdit#commandInput {
+                background:#071525;
+                border:1px solid #244c68;
+                border-radius:8px;
+                padding:7px 10px;
+                color:#e9f8ff;
+                font-size:9px;
+            }
+            QLineEdit#searchInput:focus, QLineEdit#commandInput:focus {
+                border:1px solid #51cce6;
+            }
+            QScrollArea {
+                background:transparent;
+                border:none;
+            }
+            QScrollBar:vertical {
+                background:#091827;
+                width:6px;
+                margin:2px;
+            }
+            QScrollBar::handle:vertical {
+                background:#245d79;
+                border-radius:3px;
+                min-height:24px;
+            }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0px; }
+            QDialog {
+                background:#071525;
+                color:#eaf7ff;
+            }
+            QTextBrowser {
+                background:#0a1a2b;
+                border:1px solid #1e4861;
+                border-radius:8px;
+                color:#e8f5ff;
+                padding:7px;
+            }
         """)
 
         root = QWidget()
         root.setObjectName("root")
-        root.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-        page = QVBoxLayout(root)
-        page.setContentsMargins(17, 15, 17, 15)
-        page.setSpacing(13)
+        root.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        root_layout = QHBoxLayout(root)
+        root_layout.setContentsMargins(8, 8, 8, 8)
+        root_layout.setSpacing(8)
 
-        header = QFrame()
-        header.setObjectName("header")
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(20, 13, 20, 13)
-        header_layout.setSpacing(10)
+        # LEFT NAVIGATION RAIL.
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName("sidebar")
+        self.sidebar.setFixedWidth(178)
+        side = QVBoxLayout(self.sidebar)
+        side.setContentsMargins(9, 12, 9, 10)
+        side.setSpacing(7)
 
-        brand_box = QVBoxLayout()
-        brand_box.setSpacing(2)
+        brand_row = QHBoxLayout()
+        logo_mark = QLabel("◉")
+        logo_mark.setStyleSheet("color:#66e8fb;font-size:25px;font-weight:900;")
+        brand_row.addWidget(logo_mark)
+        brand_block = QVBoxLayout()
+        brand_block.setSpacing(0)
         brand = QLabel("JARVIS")
         brand.setObjectName("brand")
-        brand_box.addWidget(brand)
-        brand_caption = QLabel("DESKTOP INTELLIGENCE  /  BUILD 0.9")
-        brand_caption.setObjectName("eyebrow")
-        brand_box.addWidget(brand_caption)
-        header_layout.addLayout(brand_box)
-        header_layout.addStretch(1)
+        brand.setStyleSheet("font-size:19px;letter-spacing:3px;")
+        brand_block.addWidget(brand)
+        brand_sub = QLabel("COMMAND CENTER")
+        brand_sub.setObjectName("brandSub")
+        brand_block.addWidget(brand_sub)
+        brand_row.addLayout(brand_block, 1)
+        side.addLayout(brand_row)
 
-        self.clock_label = QLabel(datetime.now().strftime("%H:%M"))
-        self.clock_label.setStyleSheet("color:#eaf4ff;font-size:20px;font-weight:900;padding:0 10px;")
-        header_layout.addWidget(self.clock_label)
+        brand_rule = QFrame()
+        brand_rule.setFixedHeight(2)
+        brand_rule.setStyleSheet("background:#1d6b8a;border:none;")
+        side.addWidget(brand_rule)
 
-        self.status_label = QLabel("●  آماده به کار")
-        self.status_label.setObjectName("status")
-        header_layout.addWidget(self.status_label)
+        nav_title = QLabel("WORKSPACE")
+        nav_title.setObjectName("eyebrow")
+        nav_title.setContentsMargins(4, 7, 0, 2)
+        side.addWidget(nav_title)
 
-        self.new_chat_button = QPushButton("گفت‌وگوی تازه")
-        self.new_chat_button.setObjectName("quietButton")
-        self.new_chat_button.clicked.connect(self.new_conversation)
-        header_layout.addWidget(self.new_chat_button)
-
-        self.files_button = QPushButton("مدیریت فایل‌ها")
-        self.files_button.setObjectName("quietButton")
-        self.files_button.clicked.connect(self.open_file_manager)
-        header_layout.addWidget(self.files_button)
-
-        self.settings_button = QPushButton("تنظیمات")
-        self.settings_button.setObjectName("quietButton")
-        self.settings_button.clicked.connect(self.open_ai_settings)
-        header_layout.addWidget(self.settings_button)
-        page.addWidget(header)
-
-        body = QHBoxLayout()
-        body.setSpacing(13)
-
-        chat_panel = QFrame()
-        chat_panel.setObjectName("chatPanel")
-        chat_layout = QVBoxLayout(chat_panel)
-        chat_layout.setContentsMargins(18, 16, 18, 15)
-        chat_layout.setSpacing(11)
-
-        chat_header = QHBoxLayout()
-        chat_heading = QVBoxLayout()
-        chat_heading.setSpacing(3)
-        chat_title = QLabel("فضای مکالمه")
-        chat_title.setObjectName("sectionTitle")
-        chat_heading.addWidget(chat_title)
-        chat_subtitle = QLabel("فرمان‌ها، پرسش‌ها و پاسخ‌های صوتی اینجا نمایش داده می‌شوند.")
-        chat_subtitle.setObjectName("muted")
-        chat_heading.addWidget(chat_subtitle)
-        chat_header.addLayout(chat_heading, 1)
-
-        self.ai_status_pill = QLabel("●  LOCAL MODE")
-        self.ai_status_pill.setObjectName("eyebrow")
-        chat_header.addWidget(self.ai_status_pill)
-        chat_layout.addLayout(chat_header)
-
-        divider = QFrame()
-        divider.setFixedHeight(1)
-        divider.setStyleSheet("background:#2c3d56;border:none;")
-        chat_layout.addWidget(divider)
-
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.scroll.setStyleSheet("""
-            QScrollArea { background-color:#101827; border:none; }
-            QScrollArea > QWidget > QWidget { background-color:#101827; }
-        """)
-        self.messages_widget = QWidget()
-        self.messages_widget.setObjectName("messagesSurface")
-        self.messages_widget.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.messages_widget.setStyleSheet("background-color:#101827;")
-        self.messages_layout = QVBoxLayout(self.messages_widget)
-        self.messages_layout.setContentsMargins(7, 8, 7, 8)
-        self.messages_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.messages_layout.setSpacing(13)
-        self.scroll.setWidget(self.messages_widget)
-        self.scroll.viewport().setAutoFillBackground(False)
-        self.scroll.viewport().setStyleSheet("background-color:#101827;border:none;")
-        chat_layout.addWidget(self.scroll, 1)
-        body.addWidget(chat_panel, 1)
-
-        side_panel = QFrame()
-        side_panel.setObjectName("sidePanel")
-        side_panel.setFixedWidth(270)
-        side = QVBoxLayout(side_panel)
-        side.setContentsMargins(16, 17, 16, 16)
-        side.setSpacing(11)
-
-        side_logo = QLabel("J  /  CORE")
-        side_logo.setObjectName("brand")
-        side_logo.setStyleSheet("font-size:19px;")
-        side.addWidget(side_logo)
-        core_sub = QLabel("LIVE SYSTEM MONITOR")
-        core_sub.setObjectName("eyebrow")
-        side.addWidget(core_sub)
-
-        self.waveform = VoiceSpectrumWidget()
-        self.waveform.setMinimumSize(225, 118)
-        self.waveform.setMaximumHeight(145)
-        side.addWidget(self.waveform)
-
-        self.core_caption = QLabel("آماده دریافت فرمان")
-        self.core_caption.setObjectName("sectionTitle")
-        self.core_caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        side.addWidget(self.core_caption)
-
-        self.core_ai_detail = QLabel("سامانه آماده دریافت فرمان و اجرای برنامه‌های مجاز است.")
-        self.core_ai_detail.setObjectName("muted")
-        self.core_ai_detail.setWordWrap(True)
-        side.addWidget(self.core_ai_detail)
-
-        def make_metric(title: str, widget: QLabel) -> None:
-            card = QFrame()
-            card.setObjectName("card")
-            card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(12, 9, 12, 9)
-            card_layout.setSpacing(4)
-            label = QLabel(title)
-            label.setObjectName("metricLabel")
-            card_layout.addWidget(label)
-            widget.setObjectName("metricValue")
-            card_layout.addWidget(widget)
-            side.addWidget(card)
-
-        self.core_ai_label = QLabel("محلی")
-        make_metric("AI CONNECTION", self.core_ai_label)
-
-        self.mic_status_label = QLabel("خاموش")
-        make_metric("MICROPHONE", self.mic_status_label)
-
-        self.voice_mode_label = QLabel("محلی / Vosk")
-        make_metric("SPEECH ENGINE", self.voice_mode_label)
-
-        shortcuts_title = QLabel("اقدام سریع")
-        shortcuts_title.setObjectName("eyebrow")
-        side.addWidget(shortcuts_title)
-
-        for label, command in (
-            ("باز کردن نوت‌پد", "نوت پد رو باز کن"),
-            ("باز کردن اکسپلورر", "فایل اکسپلورر رو باز کن"),
-            ("باز کردن ماشین‌حساب", "ماشین حساب رو باز کن"),
-        ):
-            button = QPushButton(label)
-            button.clicked.connect(lambda checked=False, cmd=command: self._process_user_text(cmd))
+        self.nav_buttons = {}
+        menu_items = [
+            ("⌂", "Command Center", "dashboard"),
+            ("◈", "AI Core", "ai"),
+            ("♙", "Agents", "agents"),
+            ("▣", "Tasks", "tasks"),
+            ("▦", "Calendar", "calendar"),
+            ("▤", "Memory", "memory"),
+            ("◫", "Conversations", "conversations"),
+            ("⌕", "Knowledge Base", "knowledge"),
+            ("⚒", "Tools & Skills", "tools"),
+            ("⇄", "Workflows", "workflows"),
+        ]
+        for glyph, label, key in menu_items:
+            button = QPushButton(f"{glyph}   {label}")
+            button.setObjectName("navActive" if key == "dashboard" else "navButton")
+            button.setMinimumHeight(28)
+            button.clicked.connect(lambda checked=False, k=key: self._navigate(k))
+            self.nav_buttons[key] = button
             side.addWidget(button)
 
         side.addStretch(1)
-        self.sidebar_status = QLabel("●  آماده به کار")
-        self.sidebar_status.setObjectName("status")
+
+        voice_card = QFrame()
+        voice_card.setObjectName("voiceCard")
+        voice_layout = QVBoxLayout(voice_card)
+        voice_layout.setContentsMargins(9, 9, 9, 9)
+        voice_layout.setSpacing(5)
+        voice_title = QLabel("VOICE STATUS")
+        voice_title.setObjectName("eyebrow")
+        voice_layout.addWidget(voice_title)
+
+        self.waveform = VoiceSpectrumWidget()
+        self.waveform.setMinimumSize(130, 48)
+        self.waveform.setMaximumHeight(58)
+        voice_layout.addWidget(self.waveform)
+
+        self.mic_status_label = QLabel("Ready to listen")
+        self.mic_status_label.setObjectName("muted")
+        self.mic_status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        voice_layout.addWidget(self.mic_status_label)
+
+        self.side_mic_button = QPushButton("◉  Tap to Speak")
+        self.side_mic_button.setObjectName("subtleButton")
+        self.side_mic_button.clicked.connect(self.toggle_listening)
+        voice_layout.addWidget(self.side_mic_button)
+        side.addWidget(voice_card)
+
+        self.focus_mode_button = QPushButton("✧  Focus Mode")
+        self.focus_mode_button.setObjectName("subtleButton")
+        self.focus_mode_button.clicked.connect(self._toggle_focus_mode)
+        side.addWidget(self.focus_mode_button)
+
+        self.sidebar_status = QLabel("●  READY")
+        self.sidebar_status.setObjectName("statusGreen")
+        self.sidebar_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
         side.addWidget(self.sidebar_status)
-        body.addWidget(side_panel)
-        page.addLayout(body, 1)
 
-        composer = QFrame()
-        composer.setObjectName("composer")
-        composer_layout = QHBoxLayout(composer)
-        composer_layout.setContentsMargins(11, 10, 11, 10)
-        composer_layout.setSpacing(9)
+        root_layout.addWidget(self.sidebar)
 
-        self.mic_button = QPushButton("🎙  شروع ضبط")
-        self.mic_button.setObjectName("primary")
-        self.mic_button.clicked.connect(self.toggle_listening)
-        composer_layout.addWidget(self.mic_button)
+        # MAIN COMMAND CENTER.
+        content = QWidget()
+        content.setObjectName("content")
+        content.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(7)
 
-        self.stop_button = QPushButton("توقف و تبدیل")
-        self.stop_button.setObjectName("stopButton")
-        self.stop_button.setEnabled(False)
-        self.stop_button.clicked.connect(self.stop_listening)
-        composer_layout.addWidget(self.stop_button)
+        topbar = QFrame()
+        topbar.setObjectName("topbar")
+        top_layout = QHBoxLayout(topbar)
+        top_layout.setContentsMargins(12, 6, 12, 6)
+        top_layout.setSpacing(7)
+
+        self.status_label = QLabel("●  SYSTEM STATUS  •  READY")
+        self.status_label.setObjectName("statusGreen")
+        top_layout.addWidget(self.status_label)
+
+        top_layout.addStretch(1)
+
+        date_clock = QVBoxLayout()
+        date_clock.setSpacing(0)
+        self.date_label = QLabel(datetime.now().strftime("%A, %d %B %Y"))
+        self.date_label.setObjectName("dateLabel")
+        self.date_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        date_clock.addWidget(self.date_label)
+        self.clock_label = QLabel(datetime.now().strftime("%I:%M:%S %p").lstrip("0"))
+        self.clock_label.setObjectName("mainClock")
+        self.clock_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        date_clock.addWidget(self.clock_label)
+        top_layout.addLayout(date_clock)
+
+        top_layout.addStretch(1)
+
+        self.search_input = QLineEdit()
+        self.search_input.setObjectName("searchInput")
+        self.search_input.setPlaceholderText("Search the web...")
+        self.search_input.setFixedWidth(150)
+        self.search_input.returnPressed.connect(self._run_web_search)
+        top_layout.addWidget(self.search_input)
+
+        search_button = QPushButton("⌕")
+        search_button.setObjectName("iconButton")
+        search_button.clicked.connect(self._run_web_search)
+        top_layout.addWidget(search_button)
+
+        notification_button = QPushButton("♧")
+        notification_button.setObjectName("iconButton")
+        notification_button.setToolTip("Show recent activity")
+        notification_button.clicked.connect(self.open_conversations)
+        top_layout.addWidget(notification_button)
+
+        settings_button = QPushButton("⚙")
+        settings_button.setObjectName("iconButton")
+        settings_button.clicked.connect(self.open_ai_settings)
+        top_layout.addWidget(settings_button)
+
+        operator_button = QPushButton("LOCAL OPERATOR  ◉")
+        operator_button.setObjectName("subtleButton")
+        operator_button.clicked.connect(lambda: self._show_info_dialog(
+            "JARVIS operator",
+            "This desktop session is running locally. AI responses use the configured provider only when an API key is available."
+        ))
+        top_layout.addWidget(operator_button)
+        content_layout.addWidget(topbar)
+
+        def create_panel(title: str, tag: str = "") -> tuple[QFrame, QVBoxLayout]:
+            frame = QFrame()
+            frame.setObjectName("dashboardPanel")
+            frame.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+            outer = QVBoxLayout(frame)
+            outer.setContentsMargins(9, 7, 9, 8)
+            outer.setSpacing(6)
+            heading = QHBoxLayout()
+            heading.setSpacing(5)
+            label = QLabel(title.upper())
+            label.setObjectName("panelTitle")
+            heading.addWidget(label)
+            heading.addStretch(1)
+            if tag:
+                badge = QLabel(tag)
+                badge.setObjectName("statusGreen")
+                heading.addWidget(badge)
+            outer.addLayout(heading)
+            rule = QFrame()
+            rule.setFixedHeight(1)
+            rule.setStyleSheet("background:#1c4963;border:none;")
+            outer.addWidget(rule)
+            body = QVBoxLayout()
+            body.setContentsMargins(0, 0, 0, 0)
+            body.setSpacing(5)
+            outer.addLayout(body, 1)
+            return frame, body
+
+        # ROW ONE: core overview / animated orb / live intelligence.
+        top_row = QHBoxLayout()
+        top_row.setSpacing(7)
+
+        overview_panel, overview_body = create_panel("AI Core Overview")
+        overview_panel.setFixedWidth(170)
+        core_items = [
+            ("◉", "AI Core", "Local ready", "#45d7ed"),
+            ("▤", "Memory", "Session only", "#59c8ed"),
+            ("♫", "Voice", "Persian engine", "#53e4c4"),
+            ("♙", "Modules", "6 available", "#ad98ff"),
+            ("◇", "LLM", "OpenAI optional", "#f0bf67"),
+            ("⬡", "System", "Monitoring", "#56dba9"),
+        ]
+        self.core_status_labels = {}
+        for glyph, name, value, color in core_items:
+            line = QFrame()
+            line.setObjectName("smallCard")
+            row = QHBoxLayout(line)
+            row.setContentsMargins(6, 4, 6, 4)
+            row.setSpacing(5)
+            icon = QLabel(glyph)
+            icon.setStyleSheet(f"color:{color};font-size:15px;font-weight:900;")
+            icon.setFixedWidth(18)
+            row.addWidget(icon)
+            texts = QVBoxLayout()
+            texts.setSpacing(0)
+            title = QLabel(name)
+            title.setStyleSheet("color:#e4f3ff;font-size:9px;font-weight:800;")
+            texts.addWidget(title)
+            status = QLabel(value)
+            status.setStyleSheet(f"color:{color};font-size:7px;")
+            texts.addWidget(status)
+            row.addLayout(texts, 1)
+            overview_body.addWidget(line)
+            self.core_status_labels[name] = status
+
+        orb_panel, orb_body = create_panel("JARVIS AI Core", "● LIVE")
+        orb_panel.setMinimumWidth(280)
+        self.orb_widget = CoreOrbWidget()
+        orb_body.addWidget(self.orb_widget, 1)
+        orb_caption = QLabel("J A R V I S     /     PERSONAL DESKTOP INTELLIGENCE")
+        orb_caption.setObjectName("eyebrow")
+        orb_caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        orb_body.addWidget(orb_caption)
+
+        feed_panel, self.feed_layout = create_panel("Live Intelligence Feed", "● LIVE")
+        feed_panel.setFixedWidth(226)
+
+        top_row.addWidget(overview_panel)
+        top_row.addWidget(orb_panel, 1)
+        top_row.addWidget(feed_panel)
+        content_layout.addLayout(top_row, 5)
+
+        # ROW TWO: capabilities / mission timeline / quick commands.
+        middle_row = QHBoxLayout()
+        middle_row.setSpacing(7)
+
+        modules_panel, modules_body = create_panel("Active Modules", "6 READY")
+        module_grid = QGridLayout()
+        module_grid.setContentsMargins(0, 0, 0, 0)
+        module_grid.setHorizontalSpacing(5)
+        module_grid.setVerticalSpacing(5)
+        modules = [
+            ("⌘", "Voice Engine", "Persian Vosk / cloud optional", "#42d5dc"),
+            ("⌕", "AI Conversation", "OpenAI when configured", "#58c5ed"),
+            ("▤", "Session Memory", "Current conversation", "#b28df2"),
+            ("◉", "App Launcher", "Windows shortcuts / Steam", "#e7b85c"),
+            ("▦", "File Manager", "User-selected folders", "#70b8f1"),
+            ("⬡", "System Monitor", "CPU / RAM / Disk", "#4ed8aa"),
+        ]
+        self.module_status_labels = {}
+        for index, (glyph, name, desc, color) in enumerate(modules):
+            card = QFrame()
+            card.setObjectName("smallCard")
+            row = QHBoxLayout(card)
+            row.setContentsMargins(7, 5, 7, 5)
+            row.setSpacing(6)
+            icon = QLabel(glyph)
+            icon.setFixedWidth(22)
+            icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            icon.setStyleSheet(f"color:{color};font-size:17px;font-weight:900;")
+            row.addWidget(icon)
+            text_col = QVBoxLayout()
+            text_col.setSpacing(1)
+            title = QLabel(name)
+            title.setStyleSheet("color:#e5f4ff;font-size:9px;font-weight:900;")
+            text_col.addWidget(title)
+            detail = QLabel(desc)
+            detail.setStyleSheet("color:#83a7c2;font-size:7px;")
+            detail.setWordWrap(True)
+            text_col.addWidget(detail)
+            row.addLayout(text_col, 1)
+            module_grid.addWidget(card, index // 3, index % 3)
+            self.module_status_labels[name] = detail
+        modules_body.addLayout(module_grid, 1)
+
+        timeline_panel, self.timeline_layout = create_panel("Mission Timeline", "TODAY")
+        timeline_panel.setMinimumWidth(180)
+        timeline_items = [
+            ("NOW", "JARVIS desktop initialized", "READY"),
+            ("VOICE", "Persian recognition available", "LOCAL"),
+            ("AI CORE", "Provider connection status", "CHECK"),
+            ("FILES", "User-controlled file access", "READY"),
+        ]
+        for when, label_text, state in timeline_items:
+            item = QHBoxLayout()
+            time_label = QLabel(when)
+            time_label.setFixedWidth(43)
+            time_label.setStyleSheet("color:#58cfe9;font-size:7px;font-weight:900;")
+            item.addWidget(time_label)
+            text_label = QLabel(label_text)
+            text_label.setStyleSheet("color:#d7eafa;font-size:8px;")
+            text_label.setWordWrap(True)
+            item.addWidget(text_label, 1)
+            state_label = QLabel(state)
+            state_label.setStyleSheet("color:#66dbb7;font-size:7px;font-weight:800;")
+            item.addWidget(state_label)
+            timeline_panel_layout = item
+            timeline_panel_layout.setSpacing(4)
+            timeline_panel_item = QWidget()
+            timeline_panel_item.setLayout(timeline_panel_layout)
+            self.timeline_layout.addWidget(timeline_panel_item)
+
+        quick_panel, quick_body = create_panel("Quick Commands")
+        quick_panel.setFixedWidth(205)
+        quick_items = [
+            ("＋   Start New Chat", self.new_conversation),
+            ("▣   Open File Manager", self.open_file_manager),
+            ("◉   Start Voice Chat", self.toggle_listening),
+            ("⌕   Search the Web", self._run_web_search),
+        ]
+        for label, callback in quick_items:
+            button = QPushButton(label)
+            button.setObjectName("quickButton")
+            button.setMinimumHeight(25)
+            button.clicked.connect(callback)
+            quick_body.addWidget(button)
+        quick_body.addStretch(1)
+
+        middle_row.addWidget(modules_panel, 1)
+        middle_row.addWidget(timeline_panel, 1)
+        middle_row.addWidget(quick_panel)
+        content_layout.addLayout(middle_row, 3)
+
+        # ROW THREE: real system metrics / session memory / supported providers.
+        bottom_row = QHBoxLayout()
+        bottom_row.setSpacing(7)
+
+        monitor_panel, monitor_body = create_panel("System Monitor")
+        monitor_panel.setFixedWidth(250)
+        gauge_row = QHBoxLayout()
+        self.cpu_gauge = GaugeWidget("CPU")
+        self.ram_gauge = GaugeWidget("RAM")
+        self.disk_gauge = GaugeWidget("Disk")
+        gauge_row.addWidget(self.cpu_gauge)
+        gauge_row.addWidget(self.ram_gauge)
+        gauge_row.addWidget(self.disk_gauge)
+        monitor_body.addLayout(gauge_row, 1)
+        monitor_hint = QLabel("LIVE DEVICE METRICS")
+        monitor_hint.setObjectName("muted")
+        monitor_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        monitor_body.addWidget(monitor_hint)
+
+        memory_panel, memory_body = create_panel("Memory Insights", "SESSION")
+        memory_panel.setFixedWidth(230)
+        memory_line = QHBoxLayout()
+        memory_text = QVBoxLayout()
+        memory_text.setSpacing(3)
+        self.memory_count_label = QLabel("0 messages")
+        self.memory_count_label.setObjectName("value")
+        memory_text.addWidget(self.memory_count_label)
+        self.memory_turns_label = QLabel("0 AI context turns")
+        self.memory_turns_label.setObjectName("muted")
+        memory_text.addWidget(self.memory_turns_label)
+        self.memory_scope_label = QLabel("Not saved to cloud")
+        self.memory_scope_label.setObjectName("muted")
+        memory_text.addWidget(self.memory_scope_label)
+        memory_line.addLayout(memory_text, 1)
+        memory_icon = QLabel("⌁\n⌁\n⌁")
+        memory_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        memory_icon.setStyleSheet("color:#63dff0;font-size:23px;font-weight:800;")
+        memory_line.addWidget(memory_icon)
+        memory_body.addLayout(memory_line, 1)
+        memory_button = QPushButton("View Conversation History  ›")
+        memory_button.setObjectName("subtleButton")
+        memory_button.clicked.connect(self.open_conversations)
+        memory_body.addWidget(memory_button)
+
+        llm_panel, llm_body = create_panel("LLM & Engine Status", "LOCAL + OPTIONAL CLOUD")
+        llm_grid = QGridLayout()
+        llm_grid.setContentsMargins(0, 0, 0, 0)
+        llm_grid.setHorizontalSpacing(5)
+        llm_grid.setVerticalSpacing(5)
+        provider_items = [
+            ("OpenAI API", "Not configured", "#9d8aff"),
+            ("Vosk Persian", "Packaged local model", "#56d6c9"),
+            ("Cloud Transcription", "Disabled by default", "#d9b268"),
+            ("Windows TTS", "System voice", "#69b9ed"),
+            ("App Launcher", "Local allowlist", "#60d6a5"),
+            ("File Access", "User-selected folders", "#59c8ed"),
+        ]
+        self.provider_status_labels = {}
+        for index, (name, value, color) in enumerate(provider_items):
+            card = QFrame()
+            card.setObjectName("smallCard")
+            row = QVBoxLayout(card)
+            row.setContentsMargins(7, 5, 7, 5)
+            row.setSpacing(1)
+            title = QLabel(name)
+            title.setStyleSheet(f"color:{color};font-size:8px;font-weight:900;")
+            row.addWidget(title)
+            status = QLabel(value)
+            status.setStyleSheet("color:#d5e8f7;font-size:7px;")
+            row.addWidget(status)
+            llm_grid.addWidget(card, index // 3, index % 3)
+            self.provider_status_labels[name] = status
+        llm_body.addLayout(llm_grid, 1)
+        manage_providers = QPushButton("Manage AI Settings  ›")
+        manage_providers.setObjectName("subtleButton")
+        manage_providers.clicked.connect(self.open_ai_settings)
+        llm_body.addWidget(manage_providers)
+
+        bottom_row.addWidget(monitor_panel)
+        bottom_row.addWidget(memory_panel)
+        bottom_row.addWidget(llm_panel, 1)
+        content_layout.addLayout(bottom_row, 3)
+
+        # BOTTOM BAR: device state, voice control, typed command, and briefing.
+        footer = QFrame()
+        footer.setObjectName("footerBar")
+        footer_layout = QHBoxLayout(footer)
+        footer_layout.setContentsMargins(8, 6, 8, 6)
+        footer_layout.setSpacing(6)
+
+        self.device_chip = QLabel("▣  WINDOWS DESKTOP")
+        self.device_chip.setObjectName("muted")
+        footer_layout.addWidget(self.device_chip)
+
+        self.footer_voice_status = QLabel("●  VOICE READY")
+        self.footer_voice_status.setObjectName("statusGreen")
+        footer_layout.addWidget(self.footer_voice_status)
+
+        footer_layout.addStretch(1)
+
+        self.footer_waveform = VoiceSpectrumWidget()
+        self.footer_waveform.setMinimumSize(90, 28)
+        self.footer_waveform.setMaximumWidth(110)
+        self.footer_waveform.setMaximumHeight(32)
+        footer_layout.addWidget(self.footer_waveform)
 
         self.input = QLineEdit()
         self.input.setObjectName("commandInput")
-        self.input.setPlaceholderText("مثلاً: «بازی GTA V رو باز کن» یا «فایل گزارش.pdf رو باز کن»")
+        self.input.setPlaceholderText("Talk to JARVIS or type a command…")
+        self.input.setMinimumWidth(120)
         self.input.returnPressed.connect(self.send_typed_command)
-        composer_layout.addWidget(self.input, 1)
+        footer_layout.addWidget(self.input, 2)
 
-        send_button = QPushButton("ارسال  ➤")
-        send_button.setObjectName("primary")
+        self.mic_button = QPushButton("TALK TO JARVIS  ◉")
+        self.mic_button.setObjectName("primary")
+        self.mic_button.clicked.connect(self.toggle_listening)
+        footer_layout.addWidget(self.mic_button)
+
+        self.stop_button = QPushButton("STOP")
+        self.stop_button.setObjectName("subtleButton")
+        self.stop_button.setEnabled(False)
+        self.stop_button.clicked.connect(self.stop_listening)
+        footer_layout.addWidget(self.stop_button)
+
+        send_button = QPushButton("➤")
+        send_button.setObjectName("iconButton")
+        send_button.setToolTip("Send command")
         send_button.clicked.connect(self.send_typed_command)
-        composer_layout.addWidget(send_button)
-        page.addWidget(composer)
+        footer_layout.addWidget(send_button)
 
-        footer = QLabel(
-            "JARVIS 0.9.1  •  برنامه‌ها از میان‌برهای نصب‌شده  •  بازی‌ها از کتابخانه Steam / Epic  •  فایل‌ها از پوشه‌های کاربر"
-        )
-        footer.setObjectName("muted")
-        footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        page.addWidget(footer)
+        briefing_button = QPushButton("EXECUTIVE BRIEFING  ›")
+        briefing_button.setObjectName("subtleButton")
+        briefing_button.clicked.connect(self._show_executive_briefing)
+        footer_layout.addWidget(briefing_button)
+
+        content_layout.addWidget(footer)
+        root_layout.addWidget(content, 1)
 
         self.setCentralWidget(root)
+
         self.clock_timer = QTimer(self)
         self.clock_timer.timeout.connect(self._update_clock)
         self.clock_timer.start(1000)
+
+        self.metrics_timer = QTimer(self)
+        self.metrics_timer.timeout.connect(self._update_system_metrics)
+        self.metrics_timer.start(1800)
+
         self._refresh_ai_status()
+        self._update_system_metrics()
+        self._update_memory_insights()
+        self._refresh_activity_panels()
 
     def _launcher_extra_roots(self) -> list[str]:
         """Return the last folder explicitly selected in the file manager."""
@@ -561,8 +1155,214 @@ class JARVISWindow(QMainWindow):
         return [last_folder] if last_folder else []
 
     def _update_clock(self) -> None:
+        now = datetime.now()
         if hasattr(self, "clock_label"):
-            self.clock_label.setText(datetime.now().strftime("%H:%M"))
+            self.clock_label.setText(now.strftime("%I:%M:%S %p").lstrip("0"))
+        if hasattr(self, "date_label"):
+            self.date_label.setText(now.strftime("%A, %d %B %Y"))
+
+    def _update_system_metrics(self) -> None:
+        try:
+            cpu = psutil.cpu_percent(interval=None)
+            ram = psutil.virtual_memory().percent
+            root = Path.home().anchor or "C:\\"
+            disk = psutil.disk_usage(root).percent
+        except Exception:
+            cpu = ram = disk = 0.0
+
+        if hasattr(self, "cpu_gauge"):
+            self.cpu_gauge.set_value(cpu)
+            self.ram_gauge.set_value(ram)
+            self.disk_gauge.set_value(disk)
+
+    def _update_memory_insights(self) -> None:
+        if hasattr(self, "memory_count_label"):
+            self.memory_count_label.setText(f"{len(self.ui_message_history)} messages")
+        if hasattr(self, "memory_turns_label"):
+            turns = sum(1 for item in self.chat_history if item.get("role") == "user")
+            self.memory_turns_label.setText(f"{turns} AI context turns")
+        if hasattr(self, "memory_scope_label"):
+            self.memory_scope_label.setText("Current session • local")
+
+    def _add_activity(self, category: str, description: str, status: str = "LIVE") -> None:
+        self.activity_events.insert(0, (category, description, status, datetime.now()))
+        self.activity_events = self.activity_events[:8]
+        self._refresh_activity_panels()
+
+    def _refresh_activity_panels(self) -> None:
+        if hasattr(self, "feed_layout"):
+            while self.feed_layout.count():
+                item = self.feed_layout.takeAt(0)
+                widget = item.widget()
+                if widget is not None:
+                    widget.deleteLater()
+            for category, description, status, stamp in self.activity_events[:5]:
+                card = QFrame()
+                card.setObjectName("smallCard")
+                row = QHBoxLayout(card)
+                row.setContentsMargins(5, 4, 5, 4)
+                row.setSpacing(5)
+                marker = QLabel("◉")
+                marker.setStyleSheet("color:#57d9ec;font-size:12px;")
+                row.addWidget(marker)
+                text_col = QVBoxLayout()
+                text_col.setSpacing(1)
+                title = QLabel(category)
+                title.setStyleSheet("color:#62d8ef;font-size:7px;font-weight:900;")
+                text_col.addWidget(title)
+                desc = QLabel(description)
+                desc.setWordWrap(True)
+                desc.setStyleSheet("color:#d8eafa;font-size:7px;")
+                text_col.addWidget(desc)
+                row.addLayout(text_col, 1)
+                state = QLabel(status)
+                state.setStyleSheet("color:#6be0b6;font-size:7px;font-weight:900;")
+                row.addWidget(state)
+                self.feed_layout.addWidget(card)
+
+        if hasattr(self, "timeline_layout"):
+            while self.timeline_layout.count():
+                item = self.timeline_layout.takeAt(0)
+                widget = item.widget()
+                if widget is not None:
+                    widget.deleteLater()
+            for category, description, status, stamp in self.activity_events[:4]:
+                row = QHBoxLayout()
+                time_label = QLabel(stamp.strftime("%H:%M"))
+                time_label.setFixedWidth(38)
+                time_label.setStyleSheet("color:#58d4ed;font-size:7px;font-weight:900;")
+                row.addWidget(time_label)
+                text_label = QLabel(f"{category}: {description}")
+                text_label.setWordWrap(True)
+                text_label.setStyleSheet("color:#dbeafa;font-size:7px;")
+                row.addWidget(text_label, 1)
+                state = QLabel(status)
+                state.setStyleSheet("color:#72dfb7;font-size:7px;font-weight:800;")
+                row.addWidget(state)
+                holder = QWidget()
+                holder.setLayout(row)
+                self.timeline_layout.addWidget(holder)
+
+    def _refresh_ai_status(self) -> None:
+        connected = bool(load_api_key())
+        cloud_voice = load_cloud_transcription_enabled()
+        model_ready = resource_path("models/vosk-model-small-fa-0.42").exists()
+
+        if hasattr(self, "status_label"):
+            self.status_label.setText("●  SYSTEM STATUS  •  READY")
+        if hasattr(self, "sidebar_status"):
+            self.sidebar_status.setText("●  READY")
+        if hasattr(self, "ai_status_pill"):
+            self.ai_status_pill.setText("OPENAI CONNECTED" if connected else "LOCAL COMMAND MODE")
+        if hasattr(self, "core_ai_label"):
+            self.core_ai_label.setText("Connected" if connected else "Local mode")
+        if hasattr(self, "core_ai_detail"):
+            self.core_ai_detail.setText(
+                "Cloud AI is configured. Local Windows actions remain available."
+                if connected else
+                "Local command engine ready. Configure an AI provider to enable open conversation."
+            )
+        if hasattr(self, "voice_mode_label"):
+            self.voice_mode_label.setText("Cloud transcription" if cloud_voice and connected else "Local Vosk")
+        if hasattr(self, "mic_status_label"):
+            self.mic_status_label.setText("Ready to listen")
+        if hasattr(self, "provider_status_labels"):
+            self.provider_status_labels["OpenAI API"].setText("Connected" if connected else "Not configured")
+            self.provider_status_labels["Vosk Persian"].setText("Model bundled" if model_ready else "Model missing")
+            self.provider_status_labels["Cloud Transcription"].setText("Enabled" if cloud_voice and connected else "Disabled")
+            self.provider_status_labels["Windows TTS"].setText("System speech engine")
+            self.provider_status_labels["App Launcher"].setText("Ready • allowlisted")
+            self.provider_status_labels["File Access"].setText("User selected folders")
+        if hasattr(self, "core_status_labels"):
+            self.core_status_labels["AI Core"].setText("Connected" if connected else "Local ready")
+            self.core_status_labels["Memory"].setText("Current session")
+            self.core_status_labels["Voice"].setText("Cloud" if cloud_voice and connected else "Local Vosk")
+            self.core_status_labels["Modules"].setText("6 available")
+            self.core_status_labels["LLM"].setText("OpenAI ready" if connected else "Not configured")
+            self.core_status_labels["System"].setText("Monitoring live")
+        if hasattr(self, "module_status_labels"):
+            self.module_status_labels["AI Conversation"].setText("OpenAI connected" if connected else "API not configured")
+            self.module_status_labels["Voice Engine"].setText("Cloud mode" if cloud_voice and connected else "Local Vosk mode")
+        if hasattr(self, "footer_voice_status"):
+            self.footer_voice_status.setText("●  VOICE READY")
+        self._update_memory_insights()
+
+    def _navigate(self, key: str) -> None:
+        for name, button in self.nav_buttons.items():
+            button.setObjectName("navActive" if name == key else "navButton")
+            button.style().unpolish(button)
+            button.style().polish(button)
+
+        if key == "dashboard":
+            return
+        if key == "ai":
+            self.open_ai_settings()
+        elif key in ("agents", "tools"):
+            self._show_info_dialog(
+                "JARVIS modules",
+                "Available desktop modules:\n\n"
+                "• Persian voice recognition (Vosk / optional cloud transcription)\n"
+                "• AI conversation (when an API key is configured)\n"
+                "• Windows application and Steam/Epic game launcher\n"
+                "• User-selected file manager\n"
+                "• Web search in the default browser\n"
+                "• Live CPU, RAM and disk monitoring"
+            )
+        elif key in ("tasks", "workflows"):
+            self._show_info_dialog(
+                "Quick actions",
+                "Available actions:\n\n"
+                "• Start a fresh conversation\n"
+                "• Open the file manager\n"
+                "• Start voice input\n"
+                "• Search the web\n"
+                "• Open executive briefing"
+            )
+        elif key == "calendar":
+            self._show_info_dialog(
+                "Calendar",
+                "Calendar integration is not connected in this build. No calendar data is being shown or invented."
+            )
+        elif key in ("memory", "conversations"):
+            self.open_conversations()
+        elif key == "knowledge":
+            self.open_file_manager()
+
+    def _toggle_focus_mode(self) -> None:
+        self._focus_mode = not self._focus_mode
+        self.sidebar.setVisible(not self._focus_mode)
+        self.focus_mode_button.setText("✧  Exit Focus Mode" if self._focus_mode else "✧  Focus Mode")
+
+    def _show_info_dialog(self, title: str, message: str) -> None:
+        QMessageBox.information(self, title, message)
+
+    def _run_web_search(self) -> None:
+        query = self.search_input.text().strip()
+        if not query:
+            self.search_input.setFocus()
+            return
+        webbrowser.open("https://www.google.com/search?q=" + urllib.parse.quote(query))
+        self._add_activity("WEB SEARCH", query[:52], "OPENED")
+
+    def _show_executive_briefing(self) -> None:
+        try:
+            cpu = psutil.cpu_percent(interval=None)
+            ram = psutil.virtual_memory().percent
+            disk = psutil.disk_usage(Path.home().anchor or "C:\\").percent
+        except Exception:
+            cpu = ram = disk = 0.0
+        connected = bool(load_api_key())
+        voice = "Cloud transcription" if load_cloud_transcription_enabled() and connected else "Local Persian Vosk"
+        summary = (
+            "JARVIS DESKTOP BRIEFING\n\n"
+            f"System: Ready\nCPU usage: {cpu:.0f}%\nRAM usage: {ram:.0f}%\nDisk usage: {disk:.0f}%\n"
+            f"AI provider: {'OpenAI configured' if connected else 'Local command mode'}\n"
+            f"Speech engine: {voice}\n"
+            f"Conversation messages: {len(self.ui_message_history)}\n\n"
+            "This briefing uses live device metrics and current application settings."
+        )
+        self._show_info_dialog("Executive Briefing", summary)
+        self._add_activity("BRIEFING", "Local device status summary generated", "DONE")
 
     def _refresh_ai_status(self) -> None:
         connected = bool(load_api_key())
@@ -593,123 +1393,185 @@ class JARVISWindow(QMainWindow):
 
     def new_conversation(self) -> None:
         self.chat_history.clear()
-        while self.messages_layout.count():
-            item = self.messages_layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
+        self.ui_message_history.clear()
+        if self.chat_messages_layout is not None:
+            while self.chat_messages_layout.count():
+                item = self.chat_messages_layout.takeAt(0)
+                widget = item.widget()
+                if widget is not None:
+                    widget.deleteLater()
         self._append_message(
             "JARVIS",
             "گفت‌وگوی تازه شروع شد. چطور می‌توانم کمکت کنم؟"
         )
-        self.status_label.setText("●  گفت‌وگوی تازه")
-        self.sidebar_status.setText("●  آماده به کار")
-
-    def _side_label(self, text: str) -> QLabel:
-        label = QLabel(text)
-        label.setObjectName("muted")
-        return label
+        self.status_label.setText("●  SYSTEM STATUS  •  READY")
+        self.sidebar_status.setText("●  READY")
+        self._add_activity("CHAT", "New conversation started", "READY")
 
     def _append_message(self, sender: str, message: str) -> None:
-        if sender == "تو":
-            object_name = "userBubble"
-            sender_text = "YOU"
-            alignment = Qt.AlignmentFlag.AlignRight
-        elif sender in ("سیستم", "راهنما"):
-            object_name = "systemBubble"
-            sender_text = sender.upper()
-            alignment = Qt.AlignmentFlag.AlignHCenter
-        else:
-            object_name = "assistantBubble"
-            sender_text = "JARVIS"
-            alignment = Qt.AlignmentFlag.AlignLeft
+        self.ui_message_history.append((sender, message, datetime.now()))
+        self.ui_message_history = self.ui_message_history[-80:]
+        self._update_memory_insights()
+
+        if self.chat_dialog is not None and self.chat_dialog.isVisible():
+            self._add_chat_dialog_bubble(sender, message)
+
+        if sender in ("تو", "JARVIS"):
+            short = message.replace("\n", " ")[:58]
+            self._add_activity("CHAT", f"{sender}: {short}", "LIVE")
+
+    def _add_chat_dialog_bubble(self, sender: str, message: str) -> None:
+        if self.chat_messages_layout is None:
+            return
 
         bubble = QFrame()
-        bubble.setObjectName(object_name)
-        bubble.setMaximumWidth(820)
-        bubble_styles = {
-            "assistantBubble": "QFrame#assistantBubble{background:#17263d;border:1px solid #304d70;border-left:3px solid #a48df5;border-radius:14px;}",
-            "userBubble": "QFrame#userBubble{background:#133347;border:1px solid #286381;border-right:3px solid #58cce4;border-radius:14px;}",
-            "systemBubble": "QFrame#systemBubble{background:#1b2332;border:1px dashed #42516a;border-radius:12px;}",
-        }
-        bubble.setStyleSheet(bubble_styles[object_name])
-        bubble_layout = QVBoxLayout(bubble)
-        bubble_layout.setContentsMargins(14, 11, 14, 12)
-        bubble_layout.setSpacing(5)
-
-        sender_label = QLabel(sender_text)
-        sender_label.setObjectName("bubbleSender")
-        sender_label.setStyleSheet("color:#79dced;font-size:9px;font-weight:900;letter-spacing:1px;background:transparent;")
-        bubble_layout.addWidget(sender_label)
-
-        body = QLabel(message)
-        body.setObjectName("bubbleText")
-        body.setWordWrap(True)
-        body.setTextFormat(Qt.TextFormat.PlainText)
-        body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        body.setStyleSheet("color:#eaf2fc;font-size:12px;background:transparent;")
-        bubble_layout.addWidget(body)
-
-        self.messages_layout.addWidget(bubble, 0, alignment)
-        QTimer.singleShot(
-            30,
-            lambda: self.scroll.verticalScrollBar().setValue(
-                self.scroll.verticalScrollBar().maximum()
-            )
+        bubble.setStyleSheet(
+            "QFrame{background:#10263b;border:1px solid #28506a;border-radius:9px;}"
         )
+        layout = QVBoxLayout(bubble)
+        layout.setContentsMargins(10, 7, 10, 7)
+        layout.setSpacing(3)
+        label = QLabel(sender.upper())
+        label.setStyleSheet("color:#65dff2;font-size:8px;font-weight:900;")
+        layout.addWidget(label)
+        text = QLabel(message)
+        text.setWordWrap(True)
+        text.setTextFormat(Qt.TextFormat.PlainText)
+        text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        text.setStyleSheet("color:#e5f4ff;font-size:10px;")
+        layout.addWidget(text)
+        self.chat_messages_layout.addWidget(bubble)
+        if hasattr(self, "chat_scroll"):
+            QTimer.singleShot(
+                20,
+                lambda: self.chat_scroll.verticalScrollBar().setValue(
+                    self.chat_scroll.verticalScrollBar().maximum()
+                )
+            )
+
+    def open_conversations(self) -> None:
+        if self.chat_dialog is None:
+            dialog = QDialog(self)
+            dialog.setWindowTitle("JARVIS Conversations")
+            dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+            dialog.resize(720, 560)
+            root = QVBoxLayout(dialog)
+            header = QLabel("CONVERSATION HISTORY")
+            header.setStyleSheet("color:#71dff2;font-size:13px;font-weight:900;letter-spacing:1px;")
+            root.addWidget(header)
+
+            self.chat_scroll = QScrollArea()
+            self.chat_scroll.setWidgetResizable(True)
+            surface = QWidget()
+            self.chat_messages_layout = QVBoxLayout(surface)
+            self.chat_messages_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+            self.chat_messages_layout.setSpacing(7)
+            self.chat_scroll.setWidget(surface)
+            root.addWidget(self.chat_scroll, 1)
+
+            composer = QHBoxLayout()
+            self.chat_dialog_input = QLineEdit()
+            self.chat_dialog_input.setPlaceholderText("پیامت را برای JARVIS بنویس…")
+            self.chat_dialog_input.returnPressed.connect(self._send_from_chat_dialog)
+            composer.addWidget(self.chat_dialog_input, 1)
+            send = QPushButton("ارسال")
+            send.setObjectName("primary")
+            send.clicked.connect(self._send_from_chat_dialog)
+            composer.addWidget(send)
+            root.addLayout(composer)
+            self.chat_dialog = dialog
+
+        while self.chat_messages_layout.count():
+            item = self.chat_messages_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+
+        for sender, message, _stamp in self.ui_message_history:
+            self._add_chat_dialog_bubble(sender, message)
+
+        self.chat_dialog.show()
+        self.chat_dialog.raise_()
+        self.chat_dialog.activateWindow()
+
+    def _send_from_chat_dialog(self) -> None:
+        if self.chat_dialog is None:
+            return
+        text = self.chat_dialog_input.text().strip()
+        self.chat_dialog_input.clear()
+        if text:
+            self._process_user_text(text)
 
     def _show_warning(self, message: str) -> None:
         self._append_message("سیستم", message)
+        if hasattr(self, "status_label"):
+            self.status_label.setText("●  SYSTEM NOTICE")
+            self.sidebar_status.setText("●  CHECK NOTICE")
+        self._add_activity("SYSTEM NOTICE", message[:64], "WARN")
 
     def _set_listening(self, active: bool) -> None:
         self.waveform.set_active(active)
+        if hasattr(self, "footer_waveform"):
+            self.footer_waveform.set_active(active)
         self.mic_button.setEnabled(not active and not self.cloud_processing)
+        self.side_mic_button.setEnabled(not active and not self.cloud_processing)
+        if hasattr(self, "footer_voice_status"):
+            self.footer_voice_status.setText("●  LISTENING" if active else "●  VOICE READY")
         self.stop_button.setEnabled(active)
         if active:
-            self.status_label.setText("●  در حال ضبط")
-            self.sidebar_status.setText("●  میکروفون فعال")
-            self.mic_status_label.setText("در حال ضبط")
-            self.core_caption.setText("صحبت کن؛ سپس دکمه توقف و تبدیل را بزن")
-            self.mic_button.setText("🎙  در حال ضبط")
+            self.status_label.setText("●  SYSTEM STATUS  •  LISTENING")
+            self.sidebar_status.setText("●  MICROPHONE ACTIVE")
+            self.mic_status_label.setText("Listening…")
+            self.footer_voice_status.setText("●  LISTENING")
+            self.mic_button.setText("LISTENING…")
+            self.core_caption.setText("Listening for your command")
+            self._add_activity("VOICE", "Microphone listening started", "LIVE")
         elif not self.cloud_processing:
-            self.status_label.setText("●  آماده به کار")
-            self.sidebar_status.setText("●  آماده به کار")
-            self.mic_status_label.setText("خاموش")
-            self.core_caption.setText("آماده دریافت فرمان")
-            self.mic_button.setText("🎙  شروع شنیدن")
+            self.status_label.setText("●  SYSTEM STATUS  •  READY")
+            self.sidebar_status.setText("●  READY")
+            self.mic_status_label.setText("Ready to listen")
+            self.footer_voice_status.setText("●  VOICE READY")
+            self.core_caption.setText("Ready for your command")
+            self.mic_button.setText("TALK TO JARVIS  ◉")
 
     def _set_cloud_processing(self, active: bool) -> None:
         self.cloud_processing = active
         self.mic_button.setEnabled(not active and not (self.cloud_speech_worker and self.cloud_speech_worker.isRunning()))
         self.stop_button.setEnabled(False)
         if active:
-            self.status_label.setText("●  در حال تبدیل گفتار")
-            self.sidebar_status.setText("●  پردازش صوت")
-            self.mic_status_label.setText("در حال تبدیل")
-            self.core_caption.setText("در حال تبدیل گفتار فارسی…")
+            self.status_label.setText("●  SYSTEM STATUS  •  TRANSCRIBING")
+            self.sidebar_status.setText("●  TRANSCRIBING")
+            self.mic_status_label.setText("Transcribing…")
+            self.footer_voice_status.setText("●  TRANSCRIBING")
+            self.core_caption.setText("Converting Persian speech…")
         else:
-            self.status_label.setText("●  آماده به کار")
-            self.sidebar_status.setText("●  آماده به کار")
-            self.mic_status_label.setText("ابری" if load_cloud_transcription_enabled() else "محلی")
-            self.core_caption.setText("آماده دریافت فرمان")
-            self.mic_button.setText("🎙  شروع شنیدن")
+            self.status_label.setText("●  SYSTEM STATUS  •  READY")
+            self.sidebar_status.setText("●  READY")
+            self.mic_status_label.setText("Ready to listen")
+            self.footer_voice_status.setText("●  VOICE READY")
+            self.core_caption.setText("Ready for your command")
+            self.mic_button.setText("TALK TO JARVIS  ◉")
 
     @Slot(str)
     def _set_voice_status(self, message: str) -> None:
         self.status_label.setText(message)
         self.core_caption.setText(message)
+        self._add_activity("VOICE", message, "INFO")
 
     @Slot()
     def _on_cloud_worker_finished(self) -> None:
         self.cloud_processing = False
         self.cloud_speech_worker = None
         self.mic_button.setEnabled(True)
+        self.side_mic_button.setEnabled(True)
         self.stop_button.setEnabled(False)
-        self.status_label.setText("●  آماده به کار")
-        self.sidebar_status.setText("●  آماده به کار")
-        self.mic_status_label.setText("ابری" if load_cloud_transcription_enabled() else "محلی")
-        self.core_caption.setText("آماده دریافت فرمان")
-        self.mic_button.setText("🎙  شروع شنیدن")
+        self.status_label.setText("●  SYSTEM STATUS  •  READY")
+        self.sidebar_status.setText("●  READY")
+        self.mic_status_label.setText("Ready to listen")
+        self.footer_voice_status.setText("●  VOICE READY")
+        self.core_caption.setText("Ready for your command")
+        self.mic_button.setText("TALK TO JARVIS  ◉")
+        self.footer_waveform.set_active(False)
 
     @Slot()
     def toggle_listening(self) -> None:
@@ -769,8 +1631,9 @@ class JARVISWindow(QMainWindow):
 
     @Slot(str)
     def _show_partial(self, text: str) -> None:
-        self.status_label.setText(f"●  می‌شنوم: {text[:45]}")
-        self.core_caption.setText(f"در حال شنیدن: {text[:38]}")
+        self.status_label.setText(f"●  LISTENING  •  {text[:38]}")
+        self.core_caption.setText(f"Recognizing: {text[:34]}")
+        self.footer_voice_status.setText("●  SPEECH DETECTED")
 
     def open_file_manager(self) -> None:
         dialog = FileAccessDialog(self)
@@ -795,6 +1658,7 @@ class JARVISWindow(QMainWindow):
             return
 
         self._append_message("تو", text)
+        self._add_activity("COMMAND", text[:64], "RECEIVED")
         local_response = self.handle_command(text)
         if local_response is not None:
             self._append_message("JARVIS", local_response)
@@ -810,9 +1674,10 @@ class JARVISWindow(QMainWindow):
 
         self.chat_history.append({"role": "user", "content": text})
         self.chat_history = self.chat_history[-12:]
-        self.status_label.setText("●  در حال فکر کردن…")
-        self.sidebar_status.setText("●  در حال پردازش")
-        self.core_caption.setText("در حال پردازش درخواست تو…")
+        self.status_label.setText("●  SYSTEM STATUS  •  THINKING")
+        self.sidebar_status.setText("●  PROCESSING")
+        self.core_caption.setText("Processing your request…")
+        self._add_activity("AI CORE", "A request was sent to the configured AI provider", "BUSY")
         self.ai_worker = AIWorker(api_key, load_model(), list(self.chat_history))
         self.ai_worker.completed.connect(self._on_ai_completed)
         self.ai_worker.failed.connect(self._on_ai_failed)
@@ -835,17 +1700,19 @@ class JARVISWindow(QMainWindow):
         self.chat_history = self.chat_history[-12:]
         self._append_message("JARVIS", answer)
         self.voice_worker.say(answer)
-        self.status_label.setText("●  آماده به کار")
-        self.sidebar_status.setText("●  آماده به کار")
-        self.core_caption.setText("پاسخ آماده شد")
+        self.status_label.setText("●  SYSTEM STATUS  •  READY")
+        self.sidebar_status.setText("●  READY")
+        self.core_caption.setText("Response received")
+        self._add_activity("AI CORE", "AI response received", "DONE")
 
     @Slot(str)
     def _on_ai_failed(self, error: str) -> None:
         self._append_message("JARVIS", error)
         self.voice_worker.say(error)
-        self.status_label.setText("●  خطای اتصال هوش مصنوعی")
-        self.sidebar_status.setText("●  بررسی اتصال")
-        self.core_caption.setText("اتصال هوش مصنوعی نیاز به بررسی دارد")
+        self.status_label.setText("●  AI CONNECTION ISSUE")
+        self.sidebar_status.setText("●  CHECK CONNECTION")
+        self.core_caption.setText("AI connection needs attention")
+        self._add_activity("AI CORE", "The AI provider returned an error", "WARN")
 
     @Slot()
     def _on_ai_finished(self) -> None:
@@ -894,15 +1761,30 @@ class JARVISWindow(QMainWindow):
 
 
 def run_startup_smoke_test() -> int:
-    """Create and close the real Qt window for CI verification of packaged startup."""
+    """Create the real Qt window, verify it is visible, optionally save a preview, then close."""
+    args = sys.argv[1:]
+    screenshot_path: Path | None = None
+    if "--screenshot-path" in args:
+        index = args.index("--screenshot-path")
+        if index + 1 >= len(args):
+            raise ValueError("--screenshot-path requires a destination.")
+        screenshot_path = Path(args[index + 1]).resolve()
+
     app = QApplication([sys.argv[0]])
     app.setApplicationName(APP_NAME)
     app.setFont(QFont("Segoe UI", 10))
     window = JARVISWindow()
     window.show()
     app.processEvents()
+
     if not window.isVisible():
         raise RuntimeError("JARVIS main window did not become visible.")
+
+    if screenshot_path is not None:
+        screenshot_path.parent.mkdir(parents=True, exist_ok=True)
+        if not window.grab().save(str(screenshot_path), "PNG"):
+            raise RuntimeError(f"Unable to save dashboard preview to {screenshot_path}")
+
     window.close()
     app.processEvents()
     if window.isVisible():

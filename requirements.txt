@@ -6,3 +6,4 @@ pyinstaller==6.11.1
 openai>=2.0.0,<3.0.0
 keyring>=25.0.0,<26.0.0
 pywin32-ctypes>=0.2.3
+psutil>=6.0,<8.0
