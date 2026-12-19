@@ -6,13 +6,18 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
-from main import CoreOrbWidget, GaugeWidget
+from main import CoreOrbWidget, GaugeWidget, configure_ui_font
 
 
 class DashboardWidgetTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication(["JARVIS-dashboard-tests"])
+
+    def test_application_selects_an_installed_ui_font(self):
+        selected, families = configure_ui_font(self.app)
+        self.assertTrue(selected)
+        self.assertIn(selected.casefold(), {name.casefold() for name in families})
 
     def test_core_orb_can_render_a_preview(self):
         widget = CoreOrbWidget()
