@@ -364,15 +364,15 @@ class CoreOrbWidget(QWidget):
 
         # Core typography.
         painter.setPen(QColor("#70edff"))
-        painter.setFont(QFont("Segoe UI", max(13, int(radius * 0.27)), QFont.Weight.Bold))
+        painter.setFont(QFont("Tahoma", max(13, int(radius * 0.27)), QFont.Weight.Bold))
         painter.drawText(QRectF(cx - radius * 0.95, cy - 14, radius * 1.9, 32),
                          Qt.AlignmentFlag.AlignCenter, "J A R V I S")
         painter.setPen(QColor("#91eaff"))
-        painter.setFont(QFont("Segoe UI", max(7, int(radius * 0.105)), QFont.Weight.DemiBold))
+        painter.setFont(QFont("Tahoma", max(7, int(radius * 0.105)), QFont.Weight.DemiBold))
         painter.drawText(QRectF(cx - radius * 0.65, cy + 18, radius * 1.3, 20),
                          Qt.AlignmentFlag.AlignCenter, "A I   C O R E")
         painter.setPen(QColor("#7fa8c8"))
-        painter.setFont(QFont("Segoe UI", 7))
+        painter.setFont(QFont("Tahoma", 7))
         painter.drawText(QRectF(cx - 60, cy + 39, 120, 14),
                          Qt.AlignmentFlag.AlignCenter, "DESKTOP COMMAND CENTER")
         painter.end()
@@ -410,11 +410,11 @@ class GaugeWidget(QWidget):
         painter.drawArc(rect, 225 * 16, int(-270 * 16 * self.value / 100.0))
 
         painter.setPen(QColor("#f0f7ff"))
-        painter.setFont(QFont("Segoe UI", max(8, int(side * 0.17)), QFont.Weight.Bold))
+        painter.setFont(QFont("Tahoma", max(8, int(side * 0.17)), QFont.Weight.Bold))
         painter.drawText(QRectF(0, rect.top() + side * 0.32, w, side * 0.32),
                          Qt.AlignmentFlag.AlignCenter, f"{self.value:.0f}%")
         painter.setPen(QColor("#83a8c6"))
-        painter.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
+        painter.setFont(QFont("Tahoma", 8, QFont.Weight.DemiBold))
         painter.drawText(QRectF(0, rect.bottom() + 2, w, 14),
                          Qt.AlignmentFlag.AlignCenter, self.title.upper())
         painter.end()
@@ -457,6 +457,7 @@ class JARVISWindow(QMainWindow):
             QMainWindow, QWidget#root {
                 background:#06101e;
                 color:#e7f4ff;
+                font-family:Tahoma;
             }
             QFrame#sidebar {
                 background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #0b1c2d,stop:1 #071322);
@@ -1756,7 +1757,7 @@ def run_startup_smoke_test() -> int:
 
     app = QApplication([sys.argv[0]])
     app.setApplicationName(APP_NAME)
-    app.setFont(QFont("Segoe UI", 10))
+    app.setFont(QFont("Tahoma", 10))
     window = JARVISWindow()
     window.show()
     app.processEvents()
@@ -1779,7 +1780,7 @@ def run_startup_smoke_test() -> int:
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
-    app.setFont(QFont("Segoe UI", 10))
+    app.setFont(QFont("Tahoma", 10))
     window = JARVISWindow()
     window.show()
     return app.exec()
