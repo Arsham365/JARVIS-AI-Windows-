@@ -63,7 +63,14 @@ class DashboardActionTests(unittest.TestCase):
             "footer:voice", "footer:stop", "footer:send", "footer:briefing",
         }
         self.assertTrue(expected.issubset(set(self.window.action_buttons)))
-        self.assertTrue(all(button.isEnabled() for button in self.window.action_buttons.values()))
+        self.assertTrue(all(button is not None for button in self.window.action_buttons.values()))
+        # STOP is intentionally disabled until the microphone is recording.
+        self.assertFalse(self.window.action_buttons["footer:stop"].isEnabled())
+        self.assertTrue(all(
+            button.isEnabled()
+            for key, button in self.window.action_buttons.items()
+            if key != "footer:stop"
+        ))
 
     def test_all_navigation_buttons_route_to_real_actions(self):
         routes = {
