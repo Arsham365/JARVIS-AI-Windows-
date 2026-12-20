@@ -124,6 +124,8 @@ class DashboardActionTests(unittest.TestCase):
              patch.object(self.window, "send_typed_command") as send, \
              patch.object(self.window, "_show_executive_briefing") as briefing:
             self.click(self.window.footer_buttons["voice"])
+            # Simulate the recording state; STOP is disabled until recording begins.
+            self.window.footer_buttons["stop"].setEnabled(True)
             self.click(self.window.footer_buttons["stop"])
             self.click(self.window.footer_buttons["send"])
             self.click(self.window.footer_buttons["briefing"])
