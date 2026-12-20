@@ -19,15 +19,16 @@ from ai_brain import AIWorker, AISettingsDialog, load_api_key, load_model, load_
 from voice_recognition import CloudTranscriptionWorker
 from safe_tools import FileAccessDialog
 from launcher import WindowsLauncher
-from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot, QSettings, QRectF, QPointF
+from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot, QSettings, QRectF, QPointF, QDate
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QBrush, QLinearGradient, QRadialGradient, QFontDatabase
 from PySide6.QtWidgets import (
-    QApplication, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-    QMainWindow, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout,
-    QWidget, QTextBrowser
+    QApplication, QCalendarWidget, QDialog, QFrame, QGridLayout, QHBoxLayout,
+    QLabel, QLineEdit, QInputDialog, QListWidget, QListWidgetItem, QMainWindow,
+    QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
+    QTextBrowser, QGraphicsDropShadowEffect
 )
 
-APP_NAME = "JARVIS AI 0.9.1"
+APP_NAME = "JARVIS AI 0.9.2"
 SAMPLE_RATE = 16000
 
 
@@ -271,6 +272,66 @@ class VoiceSpectrumWidget(QWidget):
         painter.end()
 
 
+class CommandCenterSurface(QWidget):
+    """Deep-space command-center backdrop with subtle moving light and technical grid."""
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+        self.setAutoFillBackground(False)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = self.rect()
+        w, h = rect.width(), rect.height()
+        painter.fillRect(rect, QColor("#040b16"))
+
+        base = QLinearGradient(0, 0, w, h)
+        base.setColorAt(0.0, QColor("#07182a"))
+        base.setColorAt(0.48, QColor("#061222"))
+        base.setColorAt(1.0, QColor("#030916"))
+        painter.fillRect(rect, base)
+
+        for point, radius, color in (
+            (QPointF(w * 0.49, h * 0.18), max(w, h) * 0.58, QColor(16, 113, 166, 48)),
+            (QPointF(w * 0.94, h * 0.82), max(w, h) * 0.38, QColor(13, 82, 137, 32)),
+            (QPointF(w * 0.06, h * 0.72), max(w, h) * 0.32, QColor(8, 117, 153, 26)),
+        ):
+            glow = QRadialGradient(point, radius)
+            glow.setColorAt(0.0, color)
+            glow.setColorAt(1.0, QColor(color.red(), color.green(), color.blue(), 0))
+            painter.fillRect(rect, glow)
+
+        # Fine blueprint grid.
+        painter.setPen(QPen(QColor(48, 132, 170, 20), 1))
+        step_x, step_y = 42, 34
+        for x in range(0, w, step_x):
+            painter.drawLine(x, 0, x, h)
+        for y in range(0, h, step_y):
+            painter.drawLine(0, y, w, y)
+
+        # Sparse glowing intersections.
+        for index in range(58):
+            x = (index * 127 + 31) % max(w, 1)
+            y = (index * 83 + 17) % max(h, 1)
+            alpha = 18 + (index * 11) % 42
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(75, 204, 239, alpha))
+            painter.drawEllipse(QPointF(float(x), float(y)), 1.0, 1.0)
+
+        # Quiet circuit traces around the perimeter.
+        painter.setPen(QPen(QColor(45, 154, 193, 26), 1.2))
+        margin = 20
+        for y in (int(h * 0.22), int(h * 0.78)):
+            painter.drawPolyline([
+                QPointF(margin, y),
+                QPointF(margin + 28, y),
+                QPointF(margin + 42, y - 10),
+                QPointF(margin + 88, y - 10),
+            ])
+        painter.end()
+
+
 class CoreOrbWidget(QWidget):
     """Animated holographic JARVIS core, drawn natively with Qt."""
     def __init__(self) -> None:
@@ -279,7 +340,7 @@ class CoreOrbWidget(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
         self.timer.start(42)
-        self.setMinimumSize(250, 150)
+        self.setMinimumSize(300, 190)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
     def _tick(self) -> None:
@@ -300,7 +361,7 @@ class CoreOrbWidget(QWidget):
         painter.fillRect(self.rect(), QColor("#061323"))
 
         # Star field and subtle technical grid.
-        for i in range(44):
+        for i in range(68):
             x = (i * 73 + 19) % max(w, 1)
             y = (i * 41 + 13) % max(h, 1)
             alpha = 45 + int(35 * (0.5 + 0.5 * math.sin(self.phase * 0.035 + i)))
@@ -317,6 +378,17 @@ class CoreOrbWidget(QWidget):
             painter.setPen(QPen(QColor(83, 201, 239, alpha), 1.0))
             painter.drawEllipse(QRectF(-radius * width_factor / 2, -radius * height_factor / 2,
                                        radius * width_factor, radius * height_factor))
+        painter.restore()
+
+        # Rotating holographic scan arcs.
+        painter.save()
+        painter.translate(cx, cy)
+        painter.rotate(self.phase * -0.46)
+        for inset, span, alpha in ((1.12, 72, 150), (1.24, 38, 105), (1.36, 24, 70)):
+            arc_rect = QRectF(-radius * inset, -radius * inset, radius * inset * 2, radius * inset * 2)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(69, 224, 255, alpha), 1.3))
+            painter.drawArc(arc_rect, int(self.phase * 16), span * 16)
         painter.restore()
 
         # Holographic ground rings.
@@ -446,11 +518,11 @@ class GaugeWidget(QWidget):
 
 
 class JARVISWindow(QMainWindow):
-    def __init__(self) -> None:
+    def __init__(self, *, start_workers: bool = True) -> None:
         super().__init__()
-        self.setWindowTitle("JARVIS AI 0.9.1 | Command Center")
-        self.setMinimumSize(1120, 650)
-        self.resize(1480, 830)
+        self.setWindowTitle("JARVIS AI 0.9.2 | Holographic Command Center")
+        self.setMinimumSize(1240, 700)
+        self.resize(1560, 900)
         self.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.ui_message_history: list[tuple[str, str, datetime]] = []
         self.activity_events: list[tuple[str, str, str, datetime]] = []
@@ -466,7 +538,8 @@ class JARVISWindow(QMainWindow):
         self.launcher = WindowsLauncher(extra_search_roots=self._launcher_extra_roots)
         self.voice_worker = VoiceWorker()
         self.voice_worker.warning.connect(self._show_warning)
-        self.voice_worker.start()
+        if start_workers:
+            self.voice_worker.start()
         self._build_ui()
         self._add_activity("SYSTEM", "Command center initialized", "READY")
         self._add_activity(
@@ -490,9 +563,22 @@ class JARVISWindow(QMainWindow):
         )
 
     def _build_ui(self) -> None:
+        self.action_buttons: dict[str, QPushButton] = {}
+        self.header_buttons: dict[str, QPushButton] = {}
+        self.quick_buttons: dict[str, QPushButton] = {}
+        self.footer_buttons: dict[str, QPushButton] = {}
+
+        def bind_action(key: str, button: QPushButton, callback) -> None:
+            button.clicked.connect(lambda checked=False, action=callback: action())
+            self.action_buttons[key] = button
+
         self.setStyleSheet("""
-            QMainWindow, QWidget#root {
-                background:#06101e;
+            QMainWindow {
+                background:#030916;
+                color:#e7f4ff;
+            }
+            QWidget#root {
+                background:transparent;
                 color:#e7f4ff;
             }
             QFrame#sidebar {
@@ -501,22 +587,25 @@ class JARVISWindow(QMainWindow):
                 border-radius:12px;
             }
             QFrame#topbar {
-                background:#0b1b2b;
-                border:1px solid #1d4058;
-                border-radius:11px;
+                background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #102b43,stop:0.52 #0b1b2d,stop:1 #0a1626);
+                border:1px solid #2a617d;
+                border-radius:13px;
             }
             QFrame#dashboardPanel {
-                background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #0b1a2a,stop:1 #081523);
-                border:1px solid #1b4560;
-                border-radius:11px;
+                background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #10283d,stop:0.38 #0a1a2c,stop:1 #071322);
+                border:1px solid #28617d;
+                border-radius:14px;
             }
             QFrame#dashboardPanel:hover {
-                border:1px solid #286888;
+                border:1px solid #48b6d5;
             }
             QFrame#smallCard {
-                background:#10243a;
-                border:1px solid #244c68;
-                border-radius:8px;
+                background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #16344d,stop:1 #0d2033);
+                border:1px solid #2a5875;
+                border-radius:10px;
+            }
+            QFrame#smallCard:hover {
+                border:1px solid #3c96b7;
             }
             QFrame#voiceCard {
                 background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #10283e,stop:1 #0a192a);
@@ -547,10 +636,10 @@ class JARVISWindow(QMainWindow):
                 letter-spacing:1.35px;
             }
             QLabel#panelTitle {
-                color:#a8e8f7;
-                font-size:10px;
+                color:#b8f1ff;
+                font-size:11px;
                 font-weight:900;
-                letter-spacing:1.0px;
+                letter-spacing:1.25px;
             }
             QLabel#mainClock {
                 color:#65e8ff;
@@ -564,8 +653,8 @@ class JARVISWindow(QMainWindow):
                 font-weight:700;
             }
             QLabel#muted {
-                color:#86a8c2;
-                font-size:9px;
+                color:#96b6ce;
+                font-size:10px;
             }
             QLabel#value {
                 color:#eff8ff;
@@ -694,7 +783,7 @@ class JARVISWindow(QMainWindow):
             }
         """)
 
-        root = QWidget()
+        root = CommandCenterSurface()
         root.setObjectName("root")
         root.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         root_layout = QHBoxLayout(root)
@@ -752,7 +841,7 @@ class JARVISWindow(QMainWindow):
             button = QPushButton(f"{glyph}   {label}")
             button.setObjectName("navActive" if key == "dashboard" else "navButton")
             button.setMinimumHeight(28)
-            button.clicked.connect(lambda checked=False, k=key: self._navigate(k))
+            bind_action(f"nav:{key}", button, lambda k=key: self._navigate(k))
             self.nav_buttons[key] = button
             side.addWidget(button)
 
@@ -779,13 +868,13 @@ class JARVISWindow(QMainWindow):
 
         self.side_mic_button = QPushButton("◉  Tap to Speak")
         self.side_mic_button.setObjectName("subtleButton")
-        self.side_mic_button.clicked.connect(self.toggle_listening)
+        bind_action("side:voice", self.side_mic_button, self.toggle_listening)
         voice_layout.addWidget(self.side_mic_button)
         side.addWidget(voice_card)
 
         self.focus_mode_button = QPushButton("✧  Focus Mode")
         self.focus_mode_button.setObjectName("subtleButton")
-        self.focus_mode_button.clicked.connect(self._toggle_focus_mode)
+        bind_action("side:focus", self.focus_mode_button, self._toggle_focus_mode)
         side.addWidget(self.focus_mode_button)
 
         self.sidebar_status = QLabel("●  READY")
@@ -838,26 +927,27 @@ class JARVISWindow(QMainWindow):
 
         search_button = QPushButton("⌕")
         search_button.setObjectName("iconButton")
-        search_button.clicked.connect(self._run_web_search)
+        bind_action("header:search", search_button, self._run_web_search)
+        self.header_buttons["search"] = search_button
         top_layout.addWidget(search_button)
 
         notification_button = QPushButton("♧")
         notification_button.setObjectName("iconButton")
-        notification_button.setToolTip("Show recent activity")
-        notification_button.clicked.connect(self.open_conversations)
+        notification_button.setToolTip("Open the activity and notification center")
+        bind_action("header:notifications", notification_button, self.open_activity_center)
+        self.header_buttons["notifications"] = notification_button
         top_layout.addWidget(notification_button)
 
         settings_button = QPushButton("⚙")
         settings_button.setObjectName("iconButton")
-        settings_button.clicked.connect(self.open_ai_settings)
+        bind_action("header:settings", settings_button, self.open_ai_settings)
+        self.header_buttons["settings"] = settings_button
         top_layout.addWidget(settings_button)
 
         operator_button = QPushButton("LOCAL OPERATOR  ◉")
         operator_button.setObjectName("subtleButton")
-        operator_button.clicked.connect(lambda: self._show_info_dialog(
-            "JARVIS operator",
-            "This desktop session is running locally. AI responses use the configured provider only when an API key is available."
-        ))
+        bind_action("header:operator", operator_button, self.open_operator_center)
+        self.header_buttons["operator"] = operator_button
         top_layout.addWidget(operator_button)
         content_layout.addWidget(topbar)
 
@@ -930,6 +1020,11 @@ class JARVISWindow(QMainWindow):
         orb_panel.setMinimumWidth(280)
         self.orb_widget = CoreOrbWidget()
         orb_body.addWidget(self.orb_widget, 1)
+        orb_glow = QGraphicsDropShadowEffect(orb_panel)
+        orb_glow.setBlurRadius(42)
+        orb_glow.setColor(QColor(28, 180, 236, 115))
+        orb_glow.setOffset(0, 0)
+        orb_panel.setGraphicsEffect(orb_glow)
         self.core_caption = QLabel("READY FOR YOUR COMMAND")
         self.core_caption.setObjectName("statusGreen")
         self.core_caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -1020,16 +1115,17 @@ class JARVISWindow(QMainWindow):
         quick_panel, quick_body = create_panel("Quick Commands")
         quick_panel.setFixedWidth(205)
         quick_items = [
-            ("＋   Start New Chat", self.new_conversation),
-            ("▣   Open File Manager", self.open_file_manager),
-            ("◉   Start Voice Chat", self.toggle_listening),
-            ("⌕   Search the Web", self._run_web_search),
+            ("new_chat", "＋   Start New Chat", self.new_conversation),
+            ("files", "▣   Open File Manager", self.open_file_manager),
+            ("voice", "◉   Start Voice Chat", self.toggle_listening),
+            ("web", "⌕   Search the Web", self._run_web_search),
         ]
-        for label, callback in quick_items:
+        for key, label, callback in quick_items:
             button = QPushButton(label)
             button.setObjectName("quickButton")
-            button.setMinimumHeight(25)
-            button.clicked.connect(callback)
+            button.setMinimumHeight(30)
+            bind_action(f"quick:{key}", button, callback)
+            self.quick_buttons[key] = button
             quick_body.addWidget(button)
         quick_body.addStretch(1)
 
@@ -1079,7 +1175,7 @@ class JARVISWindow(QMainWindow):
         memory_body.addLayout(memory_line, 1)
         memory_button = QPushButton("View Conversation History  ›")
         memory_button.setObjectName("subtleButton")
-        memory_button.clicked.connect(self.open_conversations)
+        bind_action("memory:history", memory_button, self.open_memory_center)
         memory_body.addWidget(memory_button)
 
         llm_panel, llm_body = create_panel("LLM & Engine Status", "LOCAL + OPTIONAL CLOUD")
@@ -1113,7 +1209,7 @@ class JARVISWindow(QMainWindow):
         llm_body.addLayout(llm_grid, 1)
         manage_providers = QPushButton("Manage AI Settings  ›")
         manage_providers.setObjectName("subtleButton")
-        manage_providers.clicked.connect(self.open_ai_settings)
+        bind_action("providers:settings", manage_providers, self.open_ai_settings)
         llm_body.addWidget(manage_providers)
 
         bottom_row.addWidget(monitor_panel)
@@ -1153,24 +1249,28 @@ class JARVISWindow(QMainWindow):
 
         self.mic_button = QPushButton("TALK TO JARVIS  ◉")
         self.mic_button.setObjectName("primary")
-        self.mic_button.clicked.connect(self.toggle_listening)
+        bind_action("footer:voice", self.mic_button, self.toggle_listening)
+        self.footer_buttons["voice"] = self.mic_button
         footer_layout.addWidget(self.mic_button)
 
         self.stop_button = QPushButton("STOP")
         self.stop_button.setObjectName("subtleButton")
         self.stop_button.setEnabled(False)
-        self.stop_button.clicked.connect(self.stop_listening)
+        bind_action("footer:stop", self.stop_button, self.stop_listening)
+        self.footer_buttons["stop"] = self.stop_button
         footer_layout.addWidget(self.stop_button)
 
         send_button = QPushButton("➤")
         send_button.setObjectName("iconButton")
         send_button.setToolTip("Send command")
-        send_button.clicked.connect(self.send_typed_command)
+        bind_action("footer:send", send_button, self.send_typed_command)
+        self.footer_buttons["send"] = send_button
         footer_layout.addWidget(send_button)
 
         briefing_button = QPushButton("EXECUTIVE BRIEFING  ›")
         briefing_button.setObjectName("subtleButton")
-        briefing_button.clicked.connect(self._show_executive_briefing)
+        bind_action("footer:briefing", briefing_button, self._show_executive_briefing)
+        self.footer_buttons["briefing"] = briefing_button
         footer_layout.addWidget(briefing_button)
 
         content_layout.addWidget(footer)
@@ -1330,46 +1430,449 @@ class JARVISWindow(QMainWindow):
             self.footer_voice_status.setText("●  VOICE READY")
         self._update_memory_insights()
 
+    def _open_action_hub(self, title: str, description: str, actions: list[tuple[str, str, object]]) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle(title)
+        dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        dialog.resize(640, 500)
+        root = QVBoxLayout(dialog)
+        heading = QLabel(title.upper())
+        heading.setStyleSheet("color:#77e9ff;font-size:15px;font-weight:900;letter-spacing:1.1px;")
+        root.addWidget(heading)
+        note = QLabel(description)
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#9bbbd0;font-size:10px;")
+        root.addWidget(note)
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(9)
+        grid.setVerticalSpacing(9)
+        for index, (label, detail, callback) in enumerate(actions):
+            card = QFrame()
+            card.setObjectName("smallCard")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(12, 10, 12, 10)
+            title_label = QLabel(label)
+            title_label.setStyleSheet("color:#e8f8ff;font-size:11px;font-weight:900;")
+            card_layout.addWidget(title_label)
+            detail_label = QLabel(detail)
+            detail_label.setWordWrap(True)
+            detail_label.setStyleSheet("color:#8eafc7;font-size:9px;")
+            card_layout.addWidget(detail_label)
+            run_button = QPushButton("OPEN  ›")
+            run_button.setObjectName("primary")
+            run_button.clicked.connect(
+                lambda checked=False, action=callback: (
+                    dialog.accept(),
+                    QTimer.singleShot(0, action)
+                )
+            )
+            card_layout.addWidget(run_button)
+            grid.addWidget(card, index // 2, index % 2)
+        root.addLayout(grid, 1)
+        close_button = QPushButton("Close")
+        close_button.setObjectName("subtleButton")
+        close_button.clicked.connect(dialog.accept)
+        root.addWidget(close_button)
+        dialog.exec()
+
+    def open_agents_center(self) -> None:
+        self._open_action_hub(
+            "JARVIS Agents",
+            "این بخش میان‌بُرهای عامل‌هایی را نشان می‌دهد که واقعاً در نسخه دسکتاپ قابل اجرا هستند.",
+            [
+                ("Voice Agent", "شروع تشخیص گفتار فارسی و فرمان صوتی.", self.toggle_listening),
+                ("Conversation Agent", "بازکردن گفت‌وگو و تاریخچه همین نشست.", self.open_conversations),
+                ("App Launcher Agent", "پیداکردن برنامه‌ها و بازی‌های شناسایی‌شده ویندوز.", self.open_app_launcher),
+                ("File Agent", "انتخاب پوشه، مرور فایل‌ها و پیش‌نمایش متن.", self.open_file_manager),
+                ("System Agent", "نمایش وضعیت زنده CPU، RAM و حافظه ذخیره‌سازی.", self.open_system_monitor),
+                ("AI Core Agent", "تنظیم ارائه‌دهنده هوش مصنوعی و موتور گفتار.", self.open_ai_settings),
+            ],
+        )
+
+    def open_tools_center(self) -> None:
+        self._open_action_hub(
+            "Tools & Skills",
+            "ابزارهای فعال همین نسخه؛ هر کارت مستقیماً ابزار مربوط را باز می‌کند.",
+            [
+                ("File Explorer", "مرور پوشه‌ای که خودت انتخاب می‌کنی.", self.open_file_manager),
+                ("Application Launcher", "بازکردن Notepad، Calculator، برنامه‌ها و بازی‌های شناسایی‌شده.", self.open_app_launcher),
+                ("Web Search", "جست‌وجو در مرورگر پیش‌فرض ویندوز.", self._run_web_search),
+                ("AI Settings", "تنظیم کلید، مدل و صدای پاسخ.", self.open_ai_settings),
+                ("System Monitor", "گزارش CPU، RAM، Disk و وضعیت سرویس‌ها.", self.open_system_monitor),
+                ("Conversation", "بازکردن تاریخچه و ارسال پیام متنی.", self.open_conversations),
+            ],
+        )
+
+    def open_workflows_center(self) -> None:
+        self._open_action_hub(
+            "Local Workflows",
+            "گردش‌های آماده از قابلیت‌های موجود برنامه ساخته شده‌اند؛ هیچ سرویس خارجی یا تقویم آنلاین وانمود نمی‌شود.",
+            [
+                ("Research Session", "پرسش موضوع و بازکردن نتایج در مرورگر.", self._run_web_search),
+                ("File Review", "انتخاب پوشه و بررسی فایل‌های محلی.", self.open_file_manager),
+                ("Voice Session", "شروع ورودی صوتی فارسی؛ برای پایان از دکمه STOP استفاده کن.", self.toggle_listening),
+                ("Daily Briefing", "گزارش وضعیت واقعی سیستم و اتصال‌ها.", self.open_system_monitor),
+                ("New Work Session", "شروع گفت‌وگوی تازه و خالی‌کردن زمینه نشست قبلی.", self.new_conversation),
+            ],
+        )
+
+    def open_operator_center(self) -> None:
+        connected = bool(load_api_key())
+        cloud_voice = load_cloud_transcription_enabled() and connected
+        model_ready = resource_path("models/vosk-model-small-fa-0.42").exists()
+        description = (
+            f"AI provider: {'Configured' if connected else 'Local mode'}  •  "
+            f"Persian model: {'Available' if model_ready else 'Missing'}  •  "
+            f"Speech: {'Cloud transcription' if cloud_voice else 'Local Vosk'}"
+        )
+        self._open_action_hub(
+            "JARVIS Operator",
+            description,
+            [
+                ("AI Configuration", "مدیریت کلید و مدل هوش مصنوعی.", self.open_ai_settings),
+                ("App Launcher", "اجرای برنامه‌ها و بازی‌های پیدا شده.", self.open_app_launcher),
+                ("File Access", "مدیریت دسترسی پوشه‌ها و فایل‌ها.", self.open_file_manager),
+                ("Voice Control", "فعال‌کردن میکروفون و فرمان صوتی.", self.toggle_listening),
+            ],
+        )
+
+    def open_system_monitor(self) -> None:
+        self._update_system_metrics()
+        self._show_executive_briefing()
+
+    def _load_local_tasks(self) -> list[dict[str, object]]:
+        settings = QSettings("JARVIS-AI", "JARVIS")
+        raw = settings.value("local_tasks_json", "[]", type=str)
+        try:
+            payload = json.loads(raw or "[]")
+        except (TypeError, json.JSONDecodeError):
+            payload = []
+        tasks: list[dict[str, object]] = []
+        if isinstance(payload, list):
+            for item in payload:
+                if not isinstance(item, dict):
+                    continue
+                title = str(item.get("title", "")).strip()
+                due = str(item.get("date", ""))
+                task_id = str(item.get("id", ""))
+                if title and task_id:
+                    tasks.append({
+                        "id": task_id,
+                        "title": title[:140],
+                        "date": due,
+                        "done": bool(item.get("done", False)),
+                    })
+        return tasks
+
+    def _save_local_tasks(self, tasks: list[dict[str, object]]) -> None:
+        QSettings("JARVIS-AI", "JARVIS").setValue(
+            "local_tasks_json",
+            json.dumps(tasks, ensure_ascii=False),
+        )
+
+    def _create_local_task(self, title: str, due_date: str | None = None) -> bool:
+        cleaned = " ".join(str(title).split())[:140]
+        if not cleaned:
+            return False
+        due = due_date or QDate.currentDate().toString(Qt.DateFormat.ISODate)
+        if not QDate.fromString(due, Qt.DateFormat.ISODate).isValid():
+            due = QDate.currentDate().toString(Qt.DateFormat.ISODate)
+        tasks = self._load_local_tasks()
+        task_id = datetime.now().strftime("%Y%m%d%H%M%S%f")
+        tasks.append({"id": task_id, "title": cleaned, "date": due, "done": False})
+        self._save_local_tasks(tasks)
+        self._add_activity("TASK", f"Task added: {cleaned[:48]}", "SAVED")
+        return True
+
+    def open_task_center(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("JARVIS Tasks")
+        dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        dialog.resize(640, 520)
+        root = QVBoxLayout(dialog)
+        heading = QLabel("LOCAL TASK CENTER")
+        heading.setStyleSheet("color:#72e8ff;font-size:14px;font-weight:900;letter-spacing:1px;")
+        root.addWidget(heading)
+        note = QLabel("وظایف فقط روی همین ویندوز ذخیره می‌شوند؛ اتصال به سرویس تقویم یا فضای ابری فعال نیست.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#91b3c9;font-size:10px;")
+        root.addWidget(note)
+        task_list = QListWidget()
+        root.addWidget(task_list, 1)
+
+        def refresh() -> None:
+            tasks = self._load_local_tasks()
+            task_list.blockSignals(True)
+            task_list.clear()
+            for task in tasks:
+                state = "✓" if task["done"] else "○"
+                item = QListWidgetItem(f"{state}   {task['date']}   •   {task['title']}")
+                item.setData(Qt.ItemDataRole.UserRole, task["id"])
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(Qt.CheckState.Checked if task["done"] else Qt.CheckState.Unchecked)
+                task_list.addItem(item)
+            task_list.blockSignals(False)
+
+        def on_item_changed(item: QListWidgetItem) -> None:
+            task_id = item.data(Qt.ItemDataRole.UserRole)
+            tasks = self._load_local_tasks()
+            for task in tasks:
+                if task["id"] == task_id:
+                    task["done"] = item.checkState() == Qt.CheckState.Checked
+                    break
+            self._save_local_tasks(tasks)
+            self._add_activity("TASK", "Task status updated", "UPDATED")
+
+        def add_task() -> None:
+            title, ok = QInputDialog.getText(dialog, "New task", "عنوان وظیفه:")
+            if ok and title.strip() and self._create_local_task(title):
+                refresh()
+
+        def delete_selected() -> None:
+            selected = task_list.currentItem()
+            if selected is None:
+                return
+            task_id = selected.data(Qt.ItemDataRole.UserRole)
+            tasks = [task for task in self._load_local_tasks() if task["id"] != task_id]
+            self._save_local_tasks(tasks)
+            self._add_activity("TASK", "Task deleted", "UPDATED")
+            refresh()
+
+        def clear_completed() -> None:
+            tasks = [task for task in self._load_local_tasks() if not task["done"]]
+            self._save_local_tasks(tasks)
+            self._add_activity("TASK", "Completed tasks cleared", "UPDATED")
+            refresh()
+
+        task_list.itemChanged.connect(on_item_changed)
+        refresh()
+        buttons = QHBoxLayout()
+        for label, callback in (
+            ("＋ Add Task", add_task),
+            ("Delete Selected", delete_selected),
+            ("Clear Completed", clear_completed),
+        ):
+            button = QPushButton(label)
+            button.setObjectName("primary" if label.startswith("＋") else "subtleButton")
+            button.clicked.connect(lambda checked=False, action=callback: action())
+            buttons.addWidget(button)
+        root.addLayout(buttons)
+        close = QPushButton("Close")
+        close.clicked.connect(dialog.accept)
+        root.addWidget(close)
+        dialog.exec()
+
+    def open_calendar_center(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("JARVIS Local Calendar")
+        dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        dialog.resize(680, 580)
+        root = QVBoxLayout(dialog)
+        heading = QLabel("LOCAL CALENDAR")
+        heading.setStyleSheet("color:#72e8ff;font-size:14px;font-weight:900;letter-spacing:1px;")
+        root.addWidget(heading)
+        note = QLabel("این تقویم به‌صورت محلی کار می‌کند و وظایف ذخیره‌شده در JARVIS را نشان می‌دهد.")
+        note.setStyleSheet("color:#91b3c9;font-size:10px;")
+        root.addWidget(note)
+        calendar = QCalendarWidget()
+        root.addWidget(calendar)
+        day_list = QListWidget()
+        root.addWidget(day_list, 1)
+
+        def refresh_day() -> None:
+            selected_date = calendar.selectedDate().toString(Qt.DateFormat.ISODate)
+            tasks = [task for task in self._load_local_tasks() if task["date"] == selected_date]
+            day_list.clear()
+            if not tasks:
+                day_list.addItem("برای این روز وظیفه‌ای ثبت نشده است.")
+            for task in tasks:
+                mark = "✓" if task["done"] else "○"
+                day_list.addItem(f"{mark}  {task['title']}")
+
+        def add_for_day() -> None:
+            selected_date = calendar.selectedDate().toString(Qt.DateFormat.ISODate)
+            title, ok = QInputDialog.getText(dialog, "Add to calendar", "عنوان وظیفه یا یادآوری:")
+            if ok and title.strip():
+                self._create_local_task(title, selected_date)
+                refresh_day()
+
+        calendar.selectionChanged.connect(refresh_day)
+        add_button = QPushButton("＋ Add to Selected Day")
+        add_button.setObjectName("primary")
+        add_button.clicked.connect(add_for_day)
+        root.addWidget(add_button)
+        refresh_day()
+        dialog.exec()
+
+    def open_activity_center(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("JARVIS Activity Center")
+        dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        dialog.resize(700, 540)
+        root = QVBoxLayout(dialog)
+        heading = QLabel("LIVE ACTIVITY / NOTIFICATIONS")
+        heading.setStyleSheet("color:#72e8ff;font-size:14px;font-weight:900;letter-spacing:1px;")
+        root.addWidget(heading)
+        activity_list = QListWidget()
+        root.addWidget(activity_list, 1)
+
+        def refresh() -> None:
+            activity_list.clear()
+            for category, description, status, stamp in self.activity_events:
+                activity_list.addItem(
+                    f"{stamp.strftime('%H:%M:%S')}   [{status}]   {category} — {description}"
+                )
+            if not self.activity_events:
+                activity_list.addItem("No recent activity in this session.")
+
+        def clear() -> None:
+            self.activity_events.clear()
+            self._refresh_activity_panels()
+            refresh()
+
+        refresh()
+        row = QHBoxLayout()
+        clear_button = QPushButton("Clear Activity")
+        clear_button.setObjectName("subtleButton")
+        clear_button.clicked.connect(clear)
+        row.addWidget(clear_button)
+        row.addStretch(1)
+        close = QPushButton("Close")
+        close.clicked.connect(dialog.accept)
+        row.addWidget(close)
+        root.addLayout(row)
+        dialog.exec()
+
+    def open_memory_center(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("JARVIS Session Memory")
+        dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        dialog.resize(620, 480)
+        root = QVBoxLayout(dialog)
+        heading = QLabel("SESSION MEMORY")
+        heading.setStyleSheet("color:#72e8ff;font-size:14px;font-weight:900;letter-spacing:1px;")
+        root.addWidget(heading)
+        turns = sum(1 for entry in self.chat_history if entry.get("role") == "user")
+        summary = QLabel(
+            f"Messages in this session: {len(self.ui_message_history)}\n"
+            f"AI context turns: {turns}\n"
+            "Storage: current session only"
+        )
+        summary.setStyleSheet("color:#c3e8f6;font-size:11px;")
+        root.addWidget(summary)
+        note = QLabel("این نسخه حافظه بلندمدت یا همگام‌سازی ابری ندارد. بستن برنامه تاریخچه نشست را پاک می‌کند.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#91b3c9;font-size:10px;")
+        root.addWidget(note)
+        history = QTextBrowser()
+        for sender, message, stamp in self.ui_message_history[-24:]:
+            history.append(f"<b>{stamp.strftime('%H:%M:%S')} · {sender}</b><br>{message.replace('<', '&lt;').replace('>', '&gt;')}")
+        root.addWidget(history, 1)
+        row = QHBoxLayout()
+        open_button = QPushButton("Open Conversations")
+        open_button.setObjectName("primary")
+        open_button.clicked.connect(lambda: (dialog.accept(), QTimer.singleShot(0, self.open_conversations)))
+        row.addWidget(open_button)
+        close = QPushButton("Close")
+        close.clicked.connect(dialog.accept)
+        row.addWidget(close)
+        root.addLayout(row)
+        dialog.exec()
+
+    def open_app_launcher(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("JARVIS Application Launcher")
+        dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        dialog.resize(650, 540)
+        root = QVBoxLayout(dialog)
+        heading = QLabel("APPLICATION & GAME LAUNCHER")
+        heading.setStyleSheet("color:#72e8ff;font-size:14px;font-weight:900;letter-spacing:1px;")
+        root.addWidget(heading)
+        note = QLabel("میان‌برهای ویندوز و بازی‌های ثبت‌شده در Steam / Epic در صورت قابل شناسایی بودن نمایش داده می‌شوند.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#91b3c9;font-size:10px;")
+        root.addWidget(note)
+        search = QLineEdit()
+        search.setPlaceholderText("جست‌وجوی برنامه یا بازی…")
+        root.addWidget(search)
+        app_list = QListWidget()
+        root.addWidget(app_list, 1)
+
+        names = [
+            "Notepad", "Calculator", "Paint", "File Explorer",
+            "Task Manager", "Control Panel",
+        ]
+        try:
+            names.extend(
+                item["name"] for item in self.launcher._installed_app_candidates()
+                if item.get("name")
+            )
+        except Exception as exc:
+            self._add_activity("APP LAUNCHER", f"Could not scan shortcuts: {type(exc).__name__}", "WARN")
+        unique_names = list(dict.fromkeys(names))
+
+        def refresh() -> None:
+            query = search.text().casefold().strip()
+            app_list.clear()
+            for name in unique_names:
+                if query and query not in name.casefold():
+                    continue
+                item = QListWidgetItem(name)
+                item.setData(Qt.ItemDataRole.UserRole, name)
+                app_list.addItem(item)
+
+        def launch_selected() -> None:
+            selected = app_list.currentItem()
+            if selected is None:
+                return
+            name = str(selected.data(Qt.ItemDataRole.UserRole))
+            handled, response = self.launcher.handle_request(f"open {name}")
+            if not handled:
+                response = f"درخواست اجرای «{name}» به لانچر ویندوز تحویل داده نشد."
+            self._append_message("JARVIS", response)
+            self.voice_worker.say(response)
+            self._add_activity("APP LAUNCHER", name, "REQUESTED")
+            dialog.accept()
+
+        search.textChanged.connect(refresh)
+        app_list.itemDoubleClicked.connect(lambda item: launch_selected())
+        refresh()
+        row = QHBoxLayout()
+        open_button = QPushButton("OPEN SELECTED")
+        open_button.setObjectName("primary")
+        open_button.clicked.connect(launch_selected)
+        row.addWidget(open_button)
+        close = QPushButton("Close")
+        close.clicked.connect(dialog.accept)
+        row.addWidget(close)
+        root.addLayout(row)
+        dialog.exec()
+
     def _navigate(self, key: str) -> None:
+        self.current_nav_key = key
         for name, button in self.nav_buttons.items():
             button.setObjectName("navActive" if name == key else "navButton")
             button.style().unpolish(button)
             button.style().polish(button)
 
-        if key == "dashboard":
+        actions = {
+            "dashboard": lambda: self._add_activity("NAVIGATION", "Command Center selected", "READY"),
+            "ai": self.open_ai_settings,
+            "agents": self.open_agents_center,
+            "tasks": self.open_task_center,
+            "calendar": self.open_calendar_center,
+            "memory": self.open_memory_center,
+            "conversations": self.open_conversations,
+            "knowledge": self.open_file_manager,
+            "tools": self.open_tools_center,
+            "workflows": self.open_workflows_center,
+        }
+        action = actions.get(key)
+        if action is None:
+            self._add_activity("NAVIGATION", f"Unknown section: {key}", "WARN")
             return
-        if key == "ai":
-            self.open_ai_settings()
-        elif key in ("agents", "tools"):
-            self._show_info_dialog(
-                "JARVIS modules",
-                "Available desktop modules:\n\n"
-                "• Persian voice recognition (Vosk / optional cloud transcription)\n"
-                "• AI conversation (when an API key is configured)\n"
-                "• Windows application and Steam/Epic game launcher\n"
-                "• User-selected file manager\n"
-                "• Web search in the default browser\n"
-                "• Live CPU, RAM and disk monitoring"
-            )
-        elif key in ("tasks", "workflows"):
-            self._show_info_dialog(
-                "Quick actions",
-                "Available actions:\n\n"
-                "• Start a fresh conversation\n"
-                "• Open the file manager\n"
-                "• Start voice input\n"
-                "• Search the web\n"
-                "• Open executive briefing"
-            )
-        elif key == "calendar":
-            self._show_info_dialog(
-                "Calendar",
-                "Calendar integration is not connected in this build. No calendar data is being shown or invented."
-            )
-        elif key in ("memory", "conversations"):
-            self.open_conversations()
-        elif key == "knowledge":
-            self.open_file_manager()
+        action()
 
     def _toggle_focus_mode(self) -> None:
         self._focus_mode = not self._focus_mode
@@ -1385,10 +1888,28 @@ class JARVISWindow(QMainWindow):
     def _run_web_search(self) -> None:
         query = self.search_input.text().strip()
         if not query:
-            self.search_input.setFocus()
-            return
-        webbrowser.open("https://www.google.com/search?q=" + urllib.parse.quote(query))
-        self._add_activity("WEB SEARCH", query[:52], "OPENED")
+            query, accepted = QInputDialog.getText(
+                self,
+                "JARVIS Web Search",
+                "What should I search for?",
+            )
+            if not accepted or not query.strip():
+                self.search_input.setFocus()
+                return
+            query = query.strip()
+            self.search_input.setText(query)
+
+        url = "https://www.google.com/search?q=" + urllib.parse.quote(query)
+        try:
+            opened = webbrowser.open(url, new=2)
+        except Exception:
+            opened = False
+        if opened:
+            self._add_activity("WEB SEARCH", query[:64], "OPENED")
+            self.status_label.setText("●  WEB SEARCH OPENED")
+        else:
+            self._add_activity("WEB SEARCH", query[:64], "BROWSER ERROR")
+            self._show_warning("مرورگر پیش‌فرض ویندوز باز نشد. تنظیمات مرورگر را بررسی کن.")
 
     def _show_executive_briefing(self) -> None:
         try:
@@ -1495,7 +2016,8 @@ class JARVISWindow(QMainWindow):
             composer.addWidget(self.chat_dialog_input, 1)
             send = QPushButton("ارسال")
             send.setObjectName("primary")
-            send.clicked.connect(self._send_from_chat_dialog)
+            send.clicked.connect(lambda checked=False: self._send_from_chat_dialog())
+            self.action_buttons["chat:send"] = send
             composer.addWidget(send)
             root.addLayout(composer)
             self.chat_dialog = dialog
@@ -1793,7 +2315,7 @@ def run_startup_smoke_test() -> int:
 
     app = QApplication([sys.argv[0]])
     app.setApplicationName(APP_NAME)
-    app.setFont(QFont(UI_FONT_FAMILY, 10))
+    configure_ui_font(app)
     window = JARVISWindow()
     window.show()
     app.processEvents()
@@ -1823,7 +2345,7 @@ def run_startup_smoke_test() -> int:
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
-    app.setFont(QFont(UI_FONT_FAMILY, 10))
+    configure_ui_font(app)
     window = JARVISWindow()
     window.show()
     return app.exec()
