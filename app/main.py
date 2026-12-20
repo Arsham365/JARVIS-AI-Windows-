@@ -569,7 +569,14 @@ class JARVISWindow(QMainWindow):
         self.footer_buttons: dict[str, QPushButton] = {}
 
         def bind_action(key: str, button: QPushButton, callback) -> None:
-            button.clicked.connect(lambda checked=False, action=callback: action())
+            method_name = getattr(callback, "__name__", None)
+            is_window_method = getattr(callback, "__self__", None) is self and bool(method_name)
+            if is_window_method:
+                button.clicked.connect(
+                    lambda checked=False, name=method_name: getattr(self, name)()
+                )
+            else:
+                button.clicked.connect(lambda checked=False, action=callback: action())
             self.action_buttons[key] = button
 
         self.setStyleSheet("""
