@@ -14,10 +14,16 @@ class DashboardWidgetTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication(["JARVIS-dashboard-tests"])
 
-    def test_application_selects_an_installed_ui_font(self):
+    def test_application_selects_an_installed_ui_font_or_safe_fallback(self):
         selected, families = configure_ui_font(self.app)
         self.assertTrue(selected)
-        self.assertIn(selected.casefold(), {name.casefold() for name in families})
+        installed = {name.casefold() for name in families}
+        if installed:
+            self.assertIn(selected.casefold(), installed)
+        else:
+            # Qt's offscreen backend can expose no font families; production
+            # startup uses the native Windows backend and selects an installed font.
+            self.assertEqual(selected, "Arial")
 
     def test_core_orb_can_render_a_preview(self):
         widget = CoreOrbWidget()

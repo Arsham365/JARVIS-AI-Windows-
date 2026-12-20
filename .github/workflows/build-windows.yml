@@ -32,8 +32,11 @@ jobs:
         run: |
           $env:QT_QPA_PLATFORM = 'offscreen'
           python -m compileall -q app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s app -p "test_*.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -c "import sys; sys.path.insert(0, 'app'); import main; assert callable(getattr(main.JARVISWindow, '_launcher_extra_roots', None)); from ai_brain import AIWorker, AISettingsDialog, APIConnectionTestWorker, load_cloud_transcription_enabled; from safe_tools import FileAccessDialog; from voice_recognition import CloudTranscriptionWorker; from launcher import WindowsLauncher; print('JARVIS v0.9.2 imports and startup hooks OK')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Download Persian speech model
         shell: pwsh
