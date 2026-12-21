@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QSettings, Qt, QThread, Signal
+from ui_theme import apply_dialog_theme
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QComboBox, QCheckBox,
     QMessageBox, QPushButton, QVBoxLayout, QHBoxLayout
@@ -70,17 +71,19 @@ class AISettingsDialog(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("تنظیمات هوش مصنوعی JARVIS")
-        self.setMinimumWidth(460)
+        self.setMinimumSize(560, 590)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self._test_worker: APIConnectionTestWorker | None = None
-        self.setStyleSheet("""
-            QDialog { background: #0a1928; color: #e7f7ff; }
-            QLabel { color: #d7eff8; }
-            QLineEdit { background: #0c2031; border: 1px solid #24516b; border-radius: 8px; padding: 9px; color: #effcff; }
-            QPushButton { background: #123b52; color: #e8fbff; border: 1px solid #28617a; border-radius: 8px; padding: 9px 14px; }
-            QPushButton:disabled { color: #7993a3; }
-        """)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 16)
+        layout.setSpacing(11)
+        apply_dialog_theme(
+            self,
+            eyebrow="AI CORE CONFIGURATION",
+            title="تنظیمات هوش مصنوعی",
+            subtitle="مدیریت ارائه‌دهنده، مدل گفت‌وگو و صدای پاسخ JARVIS.",
+            icon="◈",
+        )
         intro = QLabel(
             "برای مکالمه آزاد، کلید API لازم است. کلید را فقط در همین پنجره وارد کن؛ "
             "آن را در چت، پیام یا مخزن GitHub نفرست."
@@ -120,7 +123,7 @@ class AISettingsDialog(QDialog):
             "برای حفظ حریم خصوصی، این گزینه به‌طور پیش‌فرض خاموش است."
         )
         transcription_note.setWordWrap(True)
-        transcription_note.setStyleSheet("color:#91acbf;font-size:11px;")
+        transcription_note.setStyleSheet("color:#a7c7d9;font-size:10px;")
         layout.addWidget(transcription_note)
 
         note = QLabel(
@@ -128,7 +131,7 @@ class AISettingsDialog(QDialog):
             "باید توسط والد یا سرپرست مدیریت شود. تست اتصال یک درخواست کوتاه می‌فرستد و ممکن است هزینه کمی داشته باشد."
         )
         note.setWordWrap(True)
-        note.setStyleSheet("color:#8eafc2;font-size:11px;")
+        note.setStyleSheet("color:#a7c7d9;font-size:10px;")
         layout.addWidget(note)
 
         test_row = QHBoxLayout()
@@ -136,7 +139,7 @@ class AISettingsDialog(QDialog):
         self.test_button.clicked.connect(self.test_connection)
         self.test_status = QLabel("هنوز تست نشده")
         self.test_status.setWordWrap(True)
-        self.test_status.setStyleSheet("color:#8eafc2;font-size:11px;")
+        self.test_status.setStyleSheet("color:#a7c7d9;font-size:10px;")
         test_row.addWidget(self.test_button)
         test_row.addWidget(self.test_status, 1)
         layout.addLayout(test_row)
