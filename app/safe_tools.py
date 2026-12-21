@@ -21,7 +21,8 @@ class FileAccessDialog(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("مدیریت فایل‌های JARVIS")
-        self.setMinimumSize(820, 560)
+        self.setMinimumSize(900, 680)
+        self.resize(1040, 760)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.current_folder: Path | None = None
 
