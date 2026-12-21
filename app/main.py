@@ -19,6 +19,7 @@ from ai_brain import AIWorker, AISettingsDialog, load_api_key, load_model, load_
 from voice_recognition import CloudTranscriptionWorker
 from safe_tools import FileAccessDialog
 from launcher import WindowsLauncher
+from ui_theme import apply_card_glow, apply_dialog_theme, install_application_theme
 from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot, QSettings, QRectF, QPointF, QDate
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QBrush, QLinearGradient, QRadialGradient, QFontDatabase
 from PySide6.QtWidgets import (
@@ -28,7 +29,7 @@ from PySide6.QtWidgets import (
     QTextBrowser, QGraphicsDropShadowEffect
 )
 
-APP_NAME = "JARVIS AI 0.9.2"
+APP_NAME = "JARVIS AI 0.9.3"
 SAMPLE_RATE = 16000
 
 
@@ -65,6 +66,7 @@ def configure_ui_font(app: QApplication) -> tuple[str, list[str]]:
         families[0] if families else "Arial",
     )
     app.setFont(QFont(UI_FONT_FAMILY, 10))
+    install_application_theme(app)
     return UI_FONT_FAMILY, sorted(families, key=str.casefold)
 
 
@@ -520,9 +522,9 @@ class GaugeWidget(QWidget):
 class JARVISWindow(QMainWindow):
     def __init__(self, *, start_workers: bool = True) -> None:
         super().__init__()
-        self.setWindowTitle("JARVIS AI 0.9.2 | Holographic Command Center")
+        self.setWindowTitle("JARVIS AI 0.9.3 | Holographic Command Center")
         self.setMinimumSize(1240, 700)
-        self.resize(1560, 900)
+        self.resize(1600, 920)
         self.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.ui_message_history: list[tuple[str, str, datetime]] = []
         self.activity_events: list[tuple[str, str, str, datetime]] = []
@@ -889,6 +891,7 @@ class JARVISWindow(QMainWindow):
         self.sidebar_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
         side.addWidget(self.sidebar_status)
 
+        apply_card_glow(self.sidebar, color="#287da5", blur=22, alpha=45, y_offset=2)
         root_layout.addWidget(self.sidebar)
 
         # MAIN COMMAND CENTER.
@@ -956,12 +959,14 @@ class JARVISWindow(QMainWindow):
         bind_action("header:operator", operator_button, self.open_operator_center)
         self.header_buttons["operator"] = operator_button
         top_layout.addWidget(operator_button)
+        apply_card_glow(topbar, color="#3bb9d5", blur=18, alpha=38, y_offset=2)
         content_layout.addWidget(topbar)
 
         def create_panel(title: str, tag: str = "") -> tuple[QFrame, QVBoxLayout]:
             frame = QFrame()
             frame.setObjectName("dashboardPanel")
             frame.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+            apply_card_glow(frame, color="#2aa9d0", blur=16, alpha=34, y_offset=2)
             outer = QVBoxLayout(frame)
             outer.setContentsMargins(9, 7, 9, 8)
             outer.setSpacing(6)
@@ -1280,6 +1285,7 @@ class JARVISWindow(QMainWindow):
         self.footer_buttons["briefing"] = briefing_button
         footer_layout.addWidget(briefing_button)
 
+        apply_card_glow(footer, color="#36c8df", blur=20, alpha=42, y_offset=2)
         content_layout.addWidget(footer)
         root_layout.addWidget(content, 1)
 
@@ -1443,20 +1449,23 @@ class JARVISWindow(QMainWindow):
         dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         dialog.resize(640, 500)
         root = QVBoxLayout(dialog)
-        heading = QLabel(title.upper())
-        heading.setStyleSheet("color:#77e9ff;font-size:15px;font-weight:900;letter-spacing:1.1px;")
-        root.addWidget(heading)
-        note = QLabel(description)
-        note.setWordWrap(True)
-        note.setStyleSheet("color:#9bbbd0;font-size:10px;")
-        root.addWidget(note)
+        root.setContentsMargins(18, 18, 18, 16)
+        root.setSpacing(12)
+        apply_dialog_theme(
+            dialog,
+            eyebrow="JARVIS MODULE CENTER",
+            title=title,
+            subtitle=description,
+            icon="✧",
+        )
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(9)
         grid.setVerticalSpacing(9)
         for index, (label, detail, callback) in enumerate(actions):
             card = QFrame()
-            card.setObjectName("smallCard")
+            card.setObjectName("jarvisDialogCard")
+            apply_card_glow(card, color="#329fc2", blur=15, alpha=34, y_offset=2)
             card_layout = QVBoxLayout(card)
             card_layout.setContentsMargins(12, 10, 12, 10)
             title_label = QLabel(label)
@@ -1598,13 +1607,15 @@ class JARVISWindow(QMainWindow):
         dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         dialog.resize(640, 520)
         root = QVBoxLayout(dialog)
-        heading = QLabel("LOCAL TASK CENTER")
-        heading.setStyleSheet("color:#72e8ff;font-size:14px;font-weight:900;letter-spacing:1px;")
-        root.addWidget(heading)
-        note = QLabel("وظایف فقط روی همین ویندوز ذخیره می‌شوند؛ اتصال به سرویس تقویم یا فضای ابری فعال نیست.")
-        note.setWordWrap(True)
-        note.setStyleSheet("color:#91b3c9;font-size:10px;")
-        root.addWidget(note)
+        root.setContentsMargins(18, 18, 18, 16)
+        root.setSpacing(11)
+        apply_dialog_theme(
+            dialog,
+            eyebrow="PERSONAL WORKSPACE",
+            title="مدیریت وظایف",
+            subtitle="وظایف این بخش فقط روی همین ویندوز ذخیره می‌شوند؛ اتصال تقویم ابری فعال نیست.",
+            icon="▣",
+        )
         task_list = QListWidget()
         root.addWidget(task_list, 1)
 
@@ -1676,12 +1687,15 @@ class JARVISWindow(QMainWindow):
         dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         dialog.resize(680, 580)
         root = QVBoxLayout(dialog)
-        heading = QLabel("LOCAL CALENDAR")
-        heading.setStyleSheet("color:#72e8ff;font-size:14px;font-weight:900;letter-spacing:1px;")
-        root.addWidget(heading)
-        note = QLabel("این تقویم به‌صورت محلی کار می‌کند و وظایف ذخیره‌شده در JARVIS را نشان می‌دهد.")
-        note.setStyleSheet("color:#91b3c9;font-size:10px;")
-        root.addWidget(note)
+        root.setContentsMargins(18, 18, 18, 16)
+        root.setSpacing(11)
+        apply_dialog_theme(
+            dialog,
+            eyebrow="PERSONAL SCHEDULE",
+            title="تقویم JARVIS",
+            subtitle="نمایش وظایف محلی بر اساس روز انتخاب‌شده؛ داده‌ها روی همین دستگاه باقی می‌مانند.",
+            icon="▦",
+        )
         calendar = QCalendarWidget()
         root.addWidget(calendar)
         day_list = QListWidget()
@@ -1718,9 +1732,15 @@ class JARVISWindow(QMainWindow):
         dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         dialog.resize(700, 540)
         root = QVBoxLayout(dialog)
-        heading = QLabel("LIVE ACTIVITY / NOTIFICATIONS")
-        heading.setStyleSheet("color:#72e8ff;font-size:14px;font-weight:900;letter-spacing:1px;")
-        root.addWidget(heading)
+        root.setContentsMargins(18, 18, 18, 16)
+        root.setSpacing(11)
+        apply_dialog_theme(
+            dialog,
+            eyebrow="SYSTEM EVENT STREAM",
+            title="مرکز اعلان‌ها و فعالیت‌ها",
+            subtitle="رویدادهای همین نشست JARVIS؛ وضعیت‌ها از خود برنامه دریافت می‌شوند.",
+            icon="◉",
+        )
         activity_list = QListWidget()
         root.addWidget(activity_list, 1)
 
@@ -1757,9 +1777,15 @@ class JARVISWindow(QMainWindow):
         dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         dialog.resize(620, 480)
         root = QVBoxLayout(dialog)
-        heading = QLabel("SESSION MEMORY")
-        heading.setStyleSheet("color:#72e8ff;font-size:14px;font-weight:900;letter-spacing:1px;")
-        root.addWidget(heading)
+        root.setContentsMargins(18, 18, 18, 16)
+        root.setSpacing(11)
+        apply_dialog_theme(
+            dialog,
+            eyebrow="CONTEXT & HISTORY",
+            title="حافظه نشست JARVIS",
+            subtitle="نمایش زمینه و پیام‌های همین نشست؛ این بخش حافظه دائمی یا همگام‌سازی ابری ادعا نمی‌کند.",
+            icon="⌁",
+        )
         turns = sum(1 for entry in self.chat_history if entry.get("role") == "user")
         summary = QLabel(
             f"Messages in this session: {len(self.ui_message_history)}\n"
@@ -1793,13 +1819,15 @@ class JARVISWindow(QMainWindow):
         dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         dialog.resize(650, 540)
         root = QVBoxLayout(dialog)
-        heading = QLabel("APPLICATION & GAME LAUNCHER")
-        heading.setStyleSheet("color:#72e8ff;font-size:14px;font-weight:900;letter-spacing:1px;")
-        root.addWidget(heading)
-        note = QLabel("میان‌برهای ویندوز و بازی‌های ثبت‌شده در Steam / Epic در صورت قابل شناسایی بودن نمایش داده می‌شوند.")
-        note.setWordWrap(True)
-        note.setStyleSheet("color:#91b3c9;font-size:10px;")
-        root.addWidget(note)
+        root.setContentsMargins(18, 18, 18, 16)
+        root.setSpacing(11)
+        apply_dialog_theme(
+            dialog,
+            eyebrow="WINDOWS APPLICATIONS",
+            title="لانچر برنامه‌ها و بازی‌ها",
+            subtitle="میان‌برهای ویندوز و بازی‌های قابل شناسایی در Steam و Epic در این فهرست نمایش داده می‌شوند.",
+            icon="⌘",
+        )
         search = QLineEdit()
         search.setPlaceholderText("جست‌وجوی برنامه یا بازی…")
         root.addWidget(search)
@@ -1973,19 +2001,19 @@ class JARVISWindow(QMainWindow):
 
         bubble = QFrame()
         bubble.setStyleSheet(
-            "QFrame{background:#10263b;border:1px solid #28506a;border-radius:9px;}"
+            "QFrame{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #173a53,stop:1 #0c2135);border:1px solid #36748f;border-radius:12px;}"
         )
         layout = QVBoxLayout(bubble)
-        layout.setContentsMargins(10, 7, 10, 7)
-        layout.setSpacing(3)
+        layout.setContentsMargins(13, 10, 13, 10)
+        layout.setSpacing(5)
         label = QLabel(sender.upper())
-        label.setStyleSheet("color:#65dff2;font-size:9px;font-weight:900;")
+        label.setStyleSheet("color:#75e8f7;font-size:9px;font-weight:900;letter-spacing:1px;")
         layout.addWidget(label)
         text = QLabel(message)
         text.setWordWrap(True)
         text.setTextFormat(Qt.TextFormat.PlainText)
         text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        text.setStyleSheet("color:#e5f4ff;font-size:10px;")
+        text.setStyleSheet("color:#edf8ff;font-size:11px;")
         layout.addWidget(text)
         self.chat_messages_layout.addWidget(bubble)
         if hasattr(self, "chat_scroll"):
@@ -2003,9 +2031,15 @@ class JARVISWindow(QMainWindow):
             dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
             dialog.resize(720, 560)
             root = QVBoxLayout(dialog)
-            header = QLabel("CONVERSATION HISTORY")
-            header.setStyleSheet("color:#71dff2;font-size:13px;font-weight:900;letter-spacing:1px;")
-            root.addWidget(header)
+            root.setContentsMargins(18, 18, 18, 16)
+            root.setSpacing(11)
+            apply_dialog_theme(
+                dialog,
+                eyebrow="JARVIS LIVE INTERFACE",
+                title="گفت‌وگو با JARVIS",
+                subtitle="تاریخچه این نشست و ارسال فرمان متنی یا پرسش جدید.",
+                icon="◈",
+            )
 
             self.chat_scroll = QScrollArea()
             self.chat_scroll.setWidgetResizable(True)
