@@ -5,7 +5,11 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from unittest.mock import patch
+
 from PySide6.QtWidgets import QApplication, QDialog, QVBoxLayout, QWidget
+from ai_brain import AISettingsDialog
+from safe_tools import FileAccessDialog
 from ui_theme import (
     APP_THEME_STYLESHEET,
     DIALOG_THEME_STYLESHEET,
@@ -62,6 +66,18 @@ class SharedVisualThemeTests(unittest.TestCase):
         self.assertEqual(len(dialog.findChildren(QWidget, "jarvisDialogHeader")), 1)
         dialog.close()
 
+    def test_ai_settings_and_file_manager_use_premium_dialog_chrome(self):
+        with patch.object(AISettingsDialog, "_populate_voice_options"):
+            ai_dialog = AISettingsDialog()
+        file_dialog = FileAccessDialog()
+
+        for dialog in (ai_dialog, file_dialog):
+            with self.subTest(dialog=type(dialog).__name__):
+                self.assertEqual(dialog.objectName(), "jarvisDialog")
+                header = dialog.findChild(QWidget, "jarvisDialogHeader")
+                self.assertIsNotNone(header)
+                self.assertIsNotNone(dialog.findChild(QWidget, "jarvisDialogTitle"))
+            dialog.close()
     def test_card_glow_can_be_applied_and_removed(self):
         card = QWidget()
         effect = apply_card_glow(card, color="#38cde8", blur=16, alpha=40)
