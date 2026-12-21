@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from launcher import open_user_file
+from ui_theme import apply_dialog_theme
 from PySide6.QtCore import Qt, QUrl, QSettings
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
@@ -24,31 +25,23 @@ class FileAccessDialog(QDialog):
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.current_folder: Path | None = None
 
-        self.setStyleSheet("""
-            QDialog { background: #07111f; color: #e7f7ff; }
-            QLabel { color: #d7eff8; }
-            QLineEdit, QTextEdit, QListWidget {
-                background: #0c2031; border: 1px solid #24516b;
-                border-radius: 9px; color: #effcff; padding: 8px;
-            }
-            QPushButton {
-                background: #123b52; color: #e8fbff; border: 1px solid #28617a;
-                border-radius: 9px; padding: 9px 13px;
-            }
-            QPushButton:hover { background: #174b66; }
-        """)
-
         root = QVBoxLayout(self)
-        heading = QLabel("دسترسی محدود و تحت کنترل به فایل‌ها")
-        heading.setStyleSheet("font-size:18px;font-weight:700;color:#e8fbff;")
-        root.addWidget(heading)
+        root.setContentsMargins(18, 18, 18, 16)
+        root.setSpacing(11)
+        apply_dialog_theme(
+            self,
+            eyebrow="LOCAL FILE OPERATIONS",
+            title="مدیریت فایل‌های JARVIS",
+            subtitle="مرور پوشه انتخاب‌شده، جست‌وجوی نام فایل و پیش‌نمایش اسناد متنی مجاز.",
+            icon="▤",
+        )
 
         info = QLabel(
             "فقط پوشه‌ای که خودت انتخاب می‌کنی فهرست می‌شود. پیش‌نمایش فایل‌های متنی روی همین دستگاه انجام می‌شود؛ "
             "محتوای فایل‌ها خودکار برای هوش مصنوعی ارسال نمی‌شود."
         )
         info.setWordWrap(True)
-        info.setStyleSheet("color:#8eafc2;font-size:12px;")
+        info.setStyleSheet("color:#a7c7d9;font-size:10px;")
         root.addWidget(info)
 
         toolbar = QHBoxLayout()
@@ -78,18 +71,20 @@ class FileAccessDialog(QDialog):
 
         columns = QHBoxLayout()
         self.file_list = QListWidget()
+        self.file_list.setAlternatingRowColors(True)
         self.file_list.itemDoubleClicked.connect(self.open_item)
         self.file_list.itemClicked.connect(self.preview_item)
         columns.addWidget(self.file_list, 1)
 
         self.preview = QTextEdit()
+        self.preview.setObjectName("filePreview")
         self.preview.setReadOnly(True)
         self.preview.setPlaceholderText("برای پیش‌نمایش، یک فایل متنی را انتخاب کن.")
         columns.addWidget(self.preview, 2)
         root.addLayout(columns, 1)
 
         self.status = QLabel("بدون دسترسی به کل دیسک؛ فقط پوشه انتخاب‌شده بررسی می‌شود.")
-        self.status.setStyleSheet("color:#8eafc2;font-size:11px;")
+        self.status.setStyleSheet("color:#8fb6cc;font-size:10px;")
         root.addWidget(self.status)
 
         close_row = QHBoxLayout()
