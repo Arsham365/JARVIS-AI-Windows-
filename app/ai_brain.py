@@ -71,7 +71,8 @@ class AISettingsDialog(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("تنظیمات هوش مصنوعی JARVIS")
-        self.setMinimumSize(560, 590)
+        self.setMinimumSize(640, 690)
+        self.resize(720, 740)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self._test_worker: APIConnectionTestWorker | None = None
         layout = QVBoxLayout(self)
