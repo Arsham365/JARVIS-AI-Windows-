@@ -2093,6 +2093,7 @@ class JARVISWindow(QMainWindow):
         self._add_activity("SYSTEM NOTICE", message[:64], "WARN")
 
     def _set_listening(self, active: bool) -> None:
+        self.orb_widget.set_state("listening" if active else "ready")
         self.waveform.set_active(active)
         if hasattr(self, "footer_waveform"):
             self.footer_waveform.set_active(active)
@@ -2118,6 +2119,7 @@ class JARVISWindow(QMainWindow):
             self.mic_button.setText("TALK TO JARVIS  ◉")
 
     def _set_cloud_processing(self, active: bool) -> None:
+        self.orb_widget.set_state("thinking" if active else "ready")
         self.cloud_processing = active
         listening_now = bool(self.cloud_speech_worker and self.cloud_speech_worker.isRunning())
         self.mic_button.setEnabled(not active and not listening_now)
@@ -2145,6 +2147,7 @@ class JARVISWindow(QMainWindow):
 
     @Slot()
     def _on_cloud_worker_finished(self) -> None:
+        self.orb_widget.set_state("ready")
         self.cloud_processing = False
         self.cloud_speech_worker = None
         self.mic_button.setEnabled(True)
@@ -2259,6 +2262,7 @@ class JARVISWindow(QMainWindow):
 
         self.chat_history.append({"role": "user", "content": text})
         self.chat_history = self.chat_history[-12:]
+        self.orb_widget.set_state("thinking")
         self.status_label.setText("●  SYSTEM STATUS  •  THINKING")
         self.sidebar_status.setText("●  PROCESSING")
         self.core_caption.setText("Processing your request…")
@@ -2281,6 +2285,7 @@ class JARVISWindow(QMainWindow):
 
     @Slot(str)
     def _on_ai_completed(self, answer: str) -> None:
+        self.orb_widget.set_state("speaking")
         self.chat_history.append({"role": "assistant", "content": answer})
         self.chat_history = self.chat_history[-12:]
         self._append_message("JARVIS", answer)
@@ -2292,6 +2297,7 @@ class JARVISWindow(QMainWindow):
 
     @Slot(str)
     def _on_ai_failed(self, error: str) -> None:
+        self.orb_widget.set_state("ready")
         self._append_message("JARVIS", error)
         self.voice_worker.say(error)
         self.status_label.setText("●  AI CONNECTION ISSUE")
