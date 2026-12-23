@@ -85,6 +85,7 @@ def prepare_speech_text(text: str) -> str:
 class VoiceWorker(QThread):
     """Text-to-speech runs away from the GUI thread."""
     spoken = Signal(str)
+    speaking_changed = Signal(bool)
     warning = Signal(str)
 
     def __init__(self) -> None:
@@ -130,11 +131,14 @@ class VoiceWorker(QThread):
             if message is None:
                 break
             try:
+                self.speaking_changed.emit(True)
                 engine.say(message)
                 engine.runAndWait()
                 self.spoken.emit(message)
             except Exception as exc:
                 self.warning.emit(f"خطا در پخش صدا: {exc}")
+            finally:
+                self.speaking_changed.emit(False)
 
         try:
             engine.stop()
@@ -535,12 +539,14 @@ class JARVISWindow(QMainWindow):
         self.speech_worker: SpeechWorker | None = None
         self.cloud_speech_worker: CloudTranscriptionWorker | None = None
         self.cloud_processing = False
+        self._voice_listening = False
         self.active_cloud_mode = False
         self.ai_worker: AIWorker | None = None
         self.chat_history: list[dict[str, str]] = []
         self.launcher = WindowsLauncher(extra_search_roots=self._launcher_extra_roots)
         self.voice_worker = VoiceWorker()
         self.voice_worker.warning.connect(self._show_warning)
+        self.voice_worker.speaking_changed.connect(self._set_speaking)
         if start_workers:
             self.voice_worker.start()
         self._build_ui()
@@ -2092,8 +2098,29 @@ class JARVISWindow(QMainWindow):
             self.sidebar_status.setText("●  CHECK NOTICE")
         self._add_activity("SYSTEM NOTICE", message[:64], "WARN")
 
+    @Slot(bool)
+    def _set_speaking(self, active: bool) -> None:
+        if active:
+            self.orb_widget.set_state("speaking")
+            return
+        if self.cloud_processing:
+            next_state = "thinking"
+        elif self._voice_listening:
+            next_state = "listening"
+        elif self.ai_worker and self.ai_worker.isRunning():
+            next_state = "thinking"
+        else:
+            next_state = "ready"
+        self.orb_widget.set_state(next_state)
+
     def _set_listening(self, active: bool) -> None:
-        self.orb_widget.set_state("listening" if active else "ready")
+        self._voice_listening = active
+        if active:
+            self.orb_widget.set_state("listening")
+        elif self.cloud_processing:
+            self.orb_widget.set_state("thinking")
+        else:
+            self._set_speaking(False)
         self.waveform.set_active(active)
         if hasattr(self, "footer_waveform"):
             self.footer_waveform.set_active(active)
