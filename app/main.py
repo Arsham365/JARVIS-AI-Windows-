@@ -20,6 +20,7 @@ from voice_recognition import CloudTranscriptionWorker
 from safe_tools import FileAccessDialog
 from launcher import WindowsLauncher
 from ui_theme import apply_card_glow, apply_dialog_theme, install_application_theme
+from core_visual import HolographicCoreWidget
 from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot, QSettings, QRectF, QPointF, QDate
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QBrush, QLinearGradient, QRadialGradient, QFontDatabase
 from PySide6.QtWidgets import (
@@ -1030,7 +1031,7 @@ class JARVISWindow(QMainWindow):
 
         orb_panel, orb_body = create_panel("JARVIS AI Core", "● LIVE")
         orb_panel.setMinimumWidth(280)
-        self.orb_widget = CoreOrbWidget()
+        self.orb_widget = HolographicCoreWidget()
         orb_body.addWidget(self.orb_widget, 1)
         orb_glow = QGraphicsDropShadowEffect(orb_panel)
         orb_glow.setBlurRadius(42)
