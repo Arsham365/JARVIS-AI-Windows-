@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -35,7 +38,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s app -p "test_*.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -c "import sys; sys.path.insert(0, 'app'); import main; assert callable(getattr(main.JARVISWindow, '_launcher_extra_roots', None)); from ai_brain import AIWorker, AISettingsDialog, APIConnectionTestWorker, load_cloud_transcription_enabled; from safe_tools import FileAccessDialog; from voice_recognition import CloudTranscriptionWorker; from launcher import WindowsLauncher; print('JARVIS v0.9.3 imports and startup hooks OK')"
+          python -c "import sys; sys.path.insert(0, 'app'); import main; assert callable(getattr(main.JARVISWindow, '_launcher_extra_roots', None)); from ai_brain import AIWorker, AISettingsDialog, APIConnectionTestWorker, load_cloud_transcription_enabled; from safe_tools import FileAccessDialog; from voice_recognition import CloudTranscriptionWorker; from launcher import WindowsLauncher; from core_visual import HolographicCoreWidget; assert callable(HolographicCoreWidget); print('JARVIS desktop imports and startup hooks OK')"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Download Persian speech model
@@ -85,6 +88,6 @@ jobs:
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-AI-Windows-v0.9.3-Installer
+          name: ${{ github.event_name == 'pull_request' && 'JARVIS-AI-Windows-PR-Validation' || 'JARVIS-AI-Windows-v0.9.3-Installer' }}
           path: installer-output/JARVIS_AI_Setup_v0.9.3.exe
           if-no-files-found: error

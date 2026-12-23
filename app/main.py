@@ -20,6 +20,7 @@ from voice_recognition import CloudTranscriptionWorker
 from safe_tools import FileAccessDialog
 from launcher import WindowsLauncher
 from ui_theme import apply_card_glow, apply_dialog_theme, install_application_theme
+from core_visual import HolographicCoreWidget
 from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot, QSettings, QRectF, QPointF, QDate
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QBrush, QLinearGradient, QRadialGradient, QFontDatabase
 from PySide6.QtWidgets import (
@@ -84,6 +85,7 @@ def prepare_speech_text(text: str) -> str:
 class VoiceWorker(QThread):
     """Text-to-speech runs away from the GUI thread."""
     spoken = Signal(str)
+    speaking_changed = Signal(bool)
     warning = Signal(str)
 
     def __init__(self) -> None:
@@ -129,11 +131,14 @@ class VoiceWorker(QThread):
             if message is None:
                 break
             try:
+                self.speaking_changed.emit(True)
                 engine.say(message)
                 engine.runAndWait()
                 self.spoken.emit(message)
             except Exception as exc:
                 self.warning.emit(f"خطا در پخش صدا: {exc}")
+            finally:
+                self.speaking_changed.emit(False)
 
         try:
             engine.stop()
@@ -534,12 +539,14 @@ class JARVISWindow(QMainWindow):
         self.speech_worker: SpeechWorker | None = None
         self.cloud_speech_worker: CloudTranscriptionWorker | None = None
         self.cloud_processing = False
+        self._voice_listening = False
         self.active_cloud_mode = False
         self.ai_worker: AIWorker | None = None
         self.chat_history: list[dict[str, str]] = []
         self.launcher = WindowsLauncher(extra_search_roots=self._launcher_extra_roots)
         self.voice_worker = VoiceWorker()
         self.voice_worker.warning.connect(self._show_warning)
+        self.voice_worker.speaking_changed.connect(self._set_speaking)
         if start_workers:
             self.voice_worker.start()
         self._build_ui()
@@ -1030,7 +1037,7 @@ class JARVISWindow(QMainWindow):
 
         orb_panel, orb_body = create_panel("JARVIS AI Core", "● LIVE")
         orb_panel.setMinimumWidth(280)
-        self.orb_widget = CoreOrbWidget()
+        self.orb_widget = HolographicCoreWidget()
         orb_body.addWidget(self.orb_widget, 1)
         orb_glow = QGraphicsDropShadowEffect(orb_panel)
         orb_glow.setBlurRadius(42)
@@ -2091,7 +2098,29 @@ class JARVISWindow(QMainWindow):
             self.sidebar_status.setText("●  CHECK NOTICE")
         self._add_activity("SYSTEM NOTICE", message[:64], "WARN")
 
+    @Slot(bool)
+    def _set_speaking(self, active: bool) -> None:
+        if active:
+            self.orb_widget.set_state("speaking")
+            return
+        if self.cloud_processing:
+            next_state = "thinking"
+        elif self._voice_listening:
+            next_state = "listening"
+        elif self.ai_worker and self.ai_worker.isRunning():
+            next_state = "thinking"
+        else:
+            next_state = "ready"
+        self.orb_widget.set_state(next_state)
+
     def _set_listening(self, active: bool) -> None:
+        self._voice_listening = active
+        if active:
+            self.orb_widget.set_state("listening")
+        elif self.cloud_processing:
+            self.orb_widget.set_state("thinking")
+        else:
+            self._set_speaking(False)
         self.waveform.set_active(active)
         if hasattr(self, "footer_waveform"):
             self.footer_waveform.set_active(active)
@@ -2117,6 +2146,7 @@ class JARVISWindow(QMainWindow):
             self.mic_button.setText("TALK TO JARVIS  ◉")
 
     def _set_cloud_processing(self, active: bool) -> None:
+        self.orb_widget.set_state("thinking" if active else "ready")
         self.cloud_processing = active
         listening_now = bool(self.cloud_speech_worker and self.cloud_speech_worker.isRunning())
         self.mic_button.setEnabled(not active and not listening_now)
@@ -2144,6 +2174,7 @@ class JARVISWindow(QMainWindow):
 
     @Slot()
     def _on_cloud_worker_finished(self) -> None:
+        self.orb_widget.set_state("ready")
         self.cloud_processing = False
         self.cloud_speech_worker = None
         self.mic_button.setEnabled(True)
@@ -2258,6 +2289,7 @@ class JARVISWindow(QMainWindow):
 
         self.chat_history.append({"role": "user", "content": text})
         self.chat_history = self.chat_history[-12:]
+        self.orb_widget.set_state("thinking")
         self.status_label.setText("●  SYSTEM STATUS  •  THINKING")
         self.sidebar_status.setText("●  PROCESSING")
         self.core_caption.setText("Processing your request…")
@@ -2280,6 +2312,7 @@ class JARVISWindow(QMainWindow):
 
     @Slot(str)
     def _on_ai_completed(self, answer: str) -> None:
+        self.orb_widget.set_state("speaking")
         self.chat_history.append({"role": "assistant", "content": answer})
         self.chat_history = self.chat_history[-12:]
         self._append_message("JARVIS", answer)
@@ -2291,6 +2324,7 @@ class JARVISWindow(QMainWindow):
 
     @Slot(str)
     def _on_ai_failed(self, error: str) -> None:
+        self.orb_widget.set_state("ready")
         self._append_message("JARVIS", error)
         self.voice_worker.say(error)
         self.status_label.setText("●  AI CONNECTION ISSUE")
